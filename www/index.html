@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="format-detection" content="telephone=no">
+  <title>Bé Học Toán 100</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Hình nền chủ đề sinh động -->
+    <div id="bg-layer" class="bg-layer"></div>
+    <div class="bg-veil"></div>
+
+    <!-- Canvas pháo hoa chúc mừng -->
+    <canvas id="confetti-canvas" class="confetti-canvas"></canvas>
+
+    <!-- ==================== MÀN HÌNH CHÍNH (HOME) ==================== -->
+    <section id="screen-home" class="screen screen-active">
+      <header class="home-header">
+        <div class="brand-box">
+          <div class="mascot-ring">
+            <img src="assets/images/mascot.jpg" alt="Cú Mèo Học Toán" class="mascot-img">
+          </div>
+          <div class="brand-text">
+            <h1>Bé Học Toán 100</h1>
+            <p id="home-greeting">Cộng trừ thật vui cùng nhiều hình ảnh dễ thương!</p>
+          </div>
+        </div>
+
+        <div class="top-actions">
+          <button id="btn-open-album" class="pill-btn pill-gold" type="button">
+            <span class="pill-ico">🏆</span>
+            <span class="pill-txt">Hình dán <strong id="home-sticker-count">0/18</strong></span>
+          </button>
+          <button id="btn-open-stats" class="pill-btn pill-purple" type="button">
+            <span class="pill-ico">📊</span>
+            <span class="pill-txt">Phụ huynh</span>
+          </button>
+          <button id="btn-toggle-voice-home" class="icon-circle-btn" type="button" title="Bật/tắt giọng đọc">🗣️</button>
+          <button id="btn-toggle-sound-home" class="icon-circle-btn" type="button" title="Bật/tắt âm thanh">🔊</button>
+        </div>
+      </header>
+
+      <main class="home-main">
+        <!-- Thanh tùy chọn nhanh: Chủ đề + Phép tính + Cách trả lời -->
+        <div class="home-controls-card">
+          <div class="control-group">
+            <div class="control-label">🎨 Chọn thế giới hình ảnh:</div>
+            <div id="theme-picker" class="theme-picker"></div>
+          </div>
+
+          <div class="control-row-split">
+            <div class="control-group compact">
+              <div class="control-label">➕➖ Phép tính:</div>
+              <div class="segmented" id="op-mode-selector">
+                <button type="button" class="seg-btn active" data-op="mixed">Cộng &amp; Trừ</button>
+                <button type="button" class="seg-btn" data-op="add">Chỉ Cộng (+)</button>
+                <button type="button" class="seg-btn" data-op="sub">Chỉ Trừ (−)</button>
+              </div>
+            </div>
+
+            <div class="control-group compact">
+              <div class="control-label">✋ Cách trả lời:</div>
+              <div class="segmented" id="input-mode-selector">
+                <button type="button" class="seg-btn active" data-input="choices">4 Đáp án to</button>
+                <button type="button" class="seg-btn" data-input="keypad">Bàn phím số</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 6 Cấp độ tăng dần từ 10 → 20 → 50 → 100 -->
+        <div class="levels-section">
+          <div class="section-heading">
+            <span>🚀 Chọn cấp độ để bắt đầu chơi</span>
+            <span class="star-summary">⭐ Tổng sao của bé: <strong id="home-star-total">0</strong></span>
+          </div>
+          <div id="levels-grid" class="levels-grid"></div>
+        </div>
+      </main>
+    </section>
+
+    <!-- ==================== MÀN HÌNH CHƠI (GAME) ==================== -->
+    <section id="screen-game" class="screen">
+      <header class="game-header">
+        <div class="game-header-left">
+          <button id="btn-back-home" class="game-btn btn-white" type="button">
+            <span>🏠</span>
+            <span class="btn-label">Trang chủ</span>
+          </button>
+          <div id="game-level-badge" class="level-pill">Cấp 1</div>
+          <button id="btn-cycle-carry" class="game-btn btn-soft hidden" type="button" title="Đổi chế độ có nhớ / không nhớ"></button>
+        </div>
+
+        <div class="game-progress-wrap">
+          <div class="progress-text">
+            <span>Câu <strong id="q-current">1</strong> / <strong id="q-total">10</strong></span>
+            <span id="game-streak-badge" class="streak-badge hidden">🔥 Chuỗi <strong id="streak-num">0</strong></span>
+          </div>
+          <div id="progress-dots" class="progress-dots"></div>
+        </div>
+
+        <div class="game-header-right">
+          <button id="btn-switch-theme-ingame" class="game-btn btn-white" type="button" title="Đổi chủ đề hình ảnh">
+            <span id="ingame-theme-ico">🎨</span>
+            <span class="btn-label">Đổi hình</span>
+          </button>
+          <button id="btn-hint" class="game-btn btn-amber" type="button">
+            <span>💡</span>
+            <span class="btn-label">Gợi ý</span>
+          </button>
+          <button id="btn-speak" class="game-btn btn-blue" type="button">
+            <span>🔊</span>
+            <span class="btn-label">Đọc đề</span>
+          </button>
+          <div class="star-counter-pill">⭐ <span id="game-stars">0</span></div>
+        </div>
+      </header>
+
+      <main class="game-stage">
+        <!-- Thanh phép tính lớn + Mascot cổ vũ -->
+        <div class="equation-bar">
+          <div class="mascot-helper">
+            <img src="assets/images/mascot.jpg" alt="Cú Mèo" class="mascot-mini">
+            <div id="mascot-speech" class="speech-bubble">Chạm vào từng hình để cùng đếm nhé!</div>
+          </div>
+
+          <div class="equation-display" id="equation-display">
+            <span class="eq-num eq-a" id="eq-a">5</span>
+            <span class="eq-op" id="eq-op">+</span>
+            <span class="eq-num eq-b" id="eq-b">3</span>
+            <span class="eq-eq">=</span>
+            <span class="eq-answer-box" id="eq-answer">?</span>
+          </div>
+
+          <div class="count-tools">
+            <div id="tap-counter-pill" class="tap-counter-pill">
+              Đã đếm: <strong id="tap-count-val">0</strong>
+            </div>
+            <button id="btn-auto-count" class="mini-action-btn" type="button">✨ Đếm giúp bé</button>
+          </div>
+        </div>
+
+        <!-- Khu vực hình ảnh minh họa tương tác (Đếm trực quan / Bó 10 + Lẻ) -->
+        <div id="visual-board" class="visual-board"></div>
+
+        <!-- Khu vực chọn đáp án / Bàn phím số -->
+        <div class="answer-dock">
+          <div id="choices-grid" class="choices-grid"></div>
+          <div id="keypad-area" class="keypad-area hidden">
+            <div class="keypad-row">
+              <button type="button" class="kp-btn" data-key="1">1</button>
+              <button type="button" class="kp-btn" data-key="2">2</button>
+              <button type="button" class="kp-btn" data-key="3">3</button>
+              <button type="button" class="kp-btn" data-key="4">4</button>
+              <button type="button" class="kp-btn" data-key="5">5</button>
+              <button type="button" class="kp-btn kp-del" data-key="del">⌫ Xóa</button>
+            </div>
+            <div class="keypad-row">
+              <button type="button" class="kp-btn" data-key="6">6</button>
+              <button type="button" class="kp-btn" data-key="7">7</button>
+              <button type="button" class="kp-btn" data-key="8">8</button>
+              <button type="button" class="kp-btn" data-key="9">9</button>
+              <button type="button" class="kp-btn" data-key="0">0</button>
+              <button type="button" class="kp-btn kp-ok" data-key="ok">✓ Trả lời</button>
+            </div>
+          </div>
+        </div>
+      </main>
+    </section>
+
+    <!-- ==================== MODAL GỢI Ý (ĐẶT TÍNH DỌC CHỤC / ĐƠN VỊ) ==================== -->
+    <div id="modal-hint" class="modal-backdrop hidden">
+      <div class="modal-card modal-hint-card">
+        <div class="modal-header">
+          <h2>💡 Gợi ý thông minh cho bé</h2>
+          <button type="button" class="modal-close" data-close="modal-hint">✕</button>
+        </div>
+        <div id="hint-body" class="hint-body"></div>
+        <div class="modal-footer">
+          <button type="button" class="big-cta cta-blue" data-close="modal-hint">Bé hiểu rồi! Làm tiếp nào</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL CHÚC MỪNG HOÀN THÀNH VÒNG ==================== -->
+    <div id="modal-celebrate" class="modal-backdrop hidden">
+      <div class="modal-card modal-celebrate-card">
+        <div class="celebrate-badge">🎉 HOÀN THÀNH XUẤT SẮC! 🎉</div>
+        <h2 id="celebrate-title">Bé thật giỏi quá đi!</h2>
+        <p id="celebrate-sub">Bé đã hoàn thành 10 câu hỏi và nhận được nhiều ngôi sao lấp lánh!</p>
+
+        <div id="gift-stage" class="gift-stage">
+          <button id="btn-open-gift" class="gift-box-btn" type="button">
+            <span class="gift-emoji">🎁</span>
+            <span class="gift-label">Chạm để mở hộp quà hình dán!</span>
+          </button>
+          <div id="reward-reveal" class="reward-reveal hidden">
+            <div id="reward-sticker-art" class="reward-sticker-art"></div>
+            <div id="reward-sticker-name" class="reward-sticker-name"></div>
+          </div>
+        </div>
+
+        <div class="celebrate-actions">
+          <button id="btn-play-again" class="big-cta cta-green" type="button">🚀 Chơi vòng mới</button>
+          <button id="btn-celebrate-album" class="big-cta cta-gold" type="button">🏆 Xem hình dán</button>
+          <button id="btn-celebrate-home" class="big-cta cta-white" type="button">🏠 Về trang chủ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL ALBUM STICKER ==================== -->
+    <div id="modal-album" class="modal-backdrop hidden">
+      <div class="modal-card modal-wide">
+        <div class="modal-header">
+          <h2>🏆 Bộ Sưu Tập Hình Dán (<span id="album-progress">0/18</span>)</h2>
+          <button type="button" class="modal-close" data-close="modal-album">✕</button>
+        </div>
+        <p class="modal-subtitle">Hoàn thành mỗi vòng 10 câu toán để mở khóa thêm thật nhiều hình dán đáng yêu nhé!</p>
+        <div id="album-grid" class="album-grid"></div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL GÓC PHỤ HUYNH ==================== -->
+    <div id="modal-stats" class="modal-backdrop hidden">
+      <div class="modal-card modal-wide">
+        <div class="modal-header">
+          <h2>📊 Góc Phụ Huynh — Tiến Độ Của Bé</h2>
+          <button type="button" class="modal-close" data-close="modal-stats">✕</button>
+        </div>
+        <div id="stats-content" class="stats-content"></div>
+        <div class="modal-footer split-footer">
+          <button id="btn-reset-progress" type="button" class="big-cta cta-danger">🗑️ Đặt lại tiến độ</button>
+          <button type="button" class="big-cta cta-blue" data-close="modal-stats">Đóng</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Banner phản hồi nhanh khi trả lời đúng -->
+    <div id="toast-praise" class="toast-praise hidden"></div>
+  </div>
+
+  <script src="js/themes.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/mathEngine.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

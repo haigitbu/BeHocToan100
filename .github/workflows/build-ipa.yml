@@ -1,0 +1,56 @@
+name: Build iOS IPA (iPadOS 15+)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    name: Build BeHocToan100.ipa
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned Release .app for iOS/iPadOS 15+
+        run: |
+          xcodebuild \
+            -project BeHocToan100.xcodeproj \
+            -scheme BeHocToan100 \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
+
+      - name: Verify www bundle & package .ipa
+        run: |
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/BeHocToan100.app"
+          if [ ! -f "$APP_PATH/www/index.html" ] || [ ! -f "$APP_PATH/www/assets/audio/num_100.mp3" ]; then
+            echo "ERROR: www/index.html or audio files not found inside app bundle!"
+            ls -la "$APP_PATH"
+            exit 1
+          fi
+          mkdir -p build/ipa/Payload
+          cp -R "$APP_PATH" build/ipa/Payload/
+          cd build/ipa
+          zip -r -9 ../../BeHocToan100.ipa Payload
+          ls -lh ../../BeHocToan100.ipa
+
+      - name: Upload BeHocToan100.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BeHocToan100-iPadOS15-IPA
+          path: BeHocToan100.ipa
+          retention-days: 30
