@@ -1,7 +1,7 @@
 /**
- * audio.js — Âm thanh vui nhộn (Web Audio API) + Giọng đọc cô gái trẻ tiếng Việt tự nhiên
- * Phát trực tiếp bộ âm thanh giọng nữ trẻ (vi-VN-HoaiMyNeural) đóng gói sẵn 100% offline,
- * dùng 1 Audio player duy nhất để tương thích mượt mà trên iPadOS 15 (WKWebView) và Windows.
+ * audio.js v2 — Âm thanh vui nhộn + Giọng đọc cô gái trẻ tiếng Việt ẤM, CHẬM RÃI, KHÔNG RỚT CHỮ CUỐI
+ * - Sử dụng bộ 237 tệp MP3 có đệm cuối 220ms + nhịp chuyển 75ms giúp iPadOS 15 phát trọn âm cuối
+ * - Hỗ trợ xưng hô cá nhân hóa: Đan xen ("bé Sâu" / "Trọng Đức"), Chỉ gọi bé Sâu, Chỉ gọi Trọng Đức
  */
 (function (global) {
   'use strict';
@@ -10,26 +10,58 @@
   var audioCtx = null;
   var soundEnabled = true;
   var voiceEnabled = true;
+  var nameMode = 'mixed'; // 'mixed' | 'sau' | 'duc'
+  var speechRate = 1.0;   // 0.92 (chậm hơn) hoặc 1.0 (chuẩn ấm chậm sẵn)
+  var nameFlip = 0;
 
   // Dùng 1 HTMLAudioElement duy nhất giúp iPadOS 15 phát chuỗi âm thanh mượt không bị chặn
   var voicePlayer = new Audio();
   voicePlayer.preload = 'auto';
   var queueToken = 0;
+  var nextTimer = null;
 
-  var PRAISES = [
-    'Giỏi quá bé ơi!',
-    'Xuất sắc luôn!',
-    'Đúng rồi, bé thông minh quá!',
-    'Hoan hô! Tuyệt vời quá!',
-    'Chuẩn xác luôn! Bé thật cừ!',
-    'Siêu quá đi thôi!'
+  var PRAISE_SAU = [
+    'Giỏi quá bé Sâu ơi!',
+    'Sâu xuất sắc luôn!',
+    'Đúng rồi, bé Sâu thông minh quá!',
+    'Hoan hô bé Sâu, tuyệt vời quá!',
+    'Chuẩn xác luôn, Sâu thật là cừ!',
+    'Siêu quá đi thôi, bé Sâu giỏi lắm!'
   ];
 
-  var ENCOURAGES = [
-    'Suýt đúng rồi, bé đếm lại nhé!',
-    'Không sao đâu, bé thử lại nào!',
-    'Cố lên bé ơi, thử đáp án khác nhé!'
+  var PRAISE_DUC = [
+    'Giỏi quá Trọng Đức ơi!',
+    'Trọng Đức xuất sắc luôn!',
+    'Đúng rồi, bạn Trọng Đức thông minh quá!',
+    'Hoan hô Trọng Đức, tuyệt vời quá!',
+    'Chuẩn xác luôn, Trọng Đức thật là cừ!',
+    'Siêu quá đi thôi, Trọng Đức giỏi lắm!'
   ];
+
+  var ENC_SAU = [
+    'Suýt đúng rồi, bé Sâu đếm lại cùng cô nhé!',
+    'Không sao đâu Sâu ơi, mình thử lại nào!',
+    'Cố lên bé Sâu ơi, thử đáp án khác nhé!'
+  ];
+
+  var ENC_DUC = [
+    'Suýt đúng rồi, Trọng Đức đếm lại cùng cô nhé!',
+    'Không sao đâu Trọng Đức ơi, mình thử lại nào!',
+    'Cố lên Trọng Đức ơi, thử đáp án khác nhé!'
+  ];
+
+  function pickActivePersona() {
+    if (nameMode === 'sau') return 'sau';
+    if (nameMode === 'duc') return 'duc';
+    nameFlip = (nameFlip + 1) % 2;
+    return nameFlip === 0 ? 'sau' : 'duc';
+  }
+
+  function currentChildDisplayName() {
+    if (nameMode === 'sau') return 'bé Sâu';
+    if (nameMode === 'duc') return 'Trọng Đức';
+    return 'bé Sâu (Trọng Đức)';
+  }
 
   function ensureAudioContext() {
     if (!soundEnabled) return null;
@@ -112,6 +144,10 @@
 
   function stopSpeak() {
     queueToken += 1;
+    if (nextTimer) {
+      clearTimeout(nextTimer);
+      nextTimer = null;
+    }
     try {
       voicePlayer.onended = null;
       voicePlayer.onerror = null;
@@ -128,7 +164,6 @@
     } catch (e) {}
   }
 
-  // Dự phòng giọng đọc hệ thống (ưu tiên giọng nữ trẻ Hoài My / Linh)
   function speakFallbackTTS(text) {
     if (!voiceEnabled || !text) return;
     try {
@@ -143,8 +178,8 @@
         global.speechSynthesis.cancel();
         var utter = new SpeechSynthesisUtterance(String(text));
         utter.lang = 'vi-VN';
-        utter.rate = 0.98;
-        utter.pitch = 1.18;
+        utter.rate = 0.88 * speechRate;
+        utter.pitch = 1.04;
         var voices = global.speechSynthesis.getVoices ? global.speechSynthesis.getVoices() : [];
         var chosen = null;
         for (var i = 0; i < voices.length; i++) {
@@ -166,7 +201,7 @@
   }
 
   /**
-   * Phát lần lượt một chuỗi clip MP3 giọng cô gái trẻ tiếng Việt đã thu sẵn offline
+   * Phát chuỗi tệp MP3 có đệm cuối 220ms + nghỉ 75ms giữa các đoạn để KHÔNG BAO GIỜ rớt chữ cuối
    */
   function playClipQueue(keys, fallbackText) {
     if (!voiceEnabled) return;
@@ -187,7 +222,12 @@
       index += 1;
 
       voicePlayer.onended = function () {
-        if (myToken === queueToken) playNext();
+        if (myToken !== queueToken) return;
+        if (index < keys.length) {
+          nextTimer = setTimeout(function () {
+            if (myToken === queueToken) playNext();
+          }, 75);
+        }
       };
       voicePlayer.onerror = function () {
         if (myToken === queueToken && fallbackText) {
@@ -196,6 +236,10 @@
       };
 
       voicePlayer.src = AUDIO_BASE + key + '.mp3';
+      try {
+        voicePlayer.playbackRate = speechRate;
+      } catch (e) {}
+
       try {
         var p = voicePlayer.play();
         if (p && typeof p.catch === 'function') {
@@ -224,37 +268,54 @@
 
   function speakProblem(p, itemId, itemName) {
     if (!p) return;
-    var fallback = global.MathEngine ? global.MathEngine.spokenProblem(p, itemName) : '';
-    var keys = [];
-    if (p.op === '+') {
-      keys = ['num_' + p.a, 'item_' + itemId, 'op_cong_them', 'num_' + p.b, 'item_' + itemId, 'op_bang_may'];
-    } else {
-      keys = ['op_co', 'num_' + p.a, 'item_' + itemId, 'op_bot_di', 'num_' + p.b, 'item_' + itemId, 'op_con_lai_may'];
+    if (p.kind === 'addsub') {
+      var fallback = global.MathEngine ? global.MathEngine.spokenProblem(p, itemName) : '';
+      var keys = [];
+      if (p.op === '+') {
+        keys = ['num_' + p.a, 'item_' + itemId, 'op_cong_them', 'num_' + p.b, 'op_bang_may'];
+      } else {
+        keys = ['op_co', 'num_' + p.a, 'item_' + itemId, 'op_bot_di', 'num_' + p.b, 'op_con_lai_may'];
+      }
+      playClipQueue(keys, fallback);
+      return;
     }
-    playClipQueue(keys, fallback);
+
+    if (p.audioKeys && p.audioKeys.length) {
+      playClipQueue(p.audioKeys, p.spokenText || '');
+    } else if (p.audioKey) {
+      playClipQueue([p.audioKey], p.spokenText || '');
+    } else if (p.spokenText) {
+      speakFallbackTTS(p.spokenText);
+    }
   }
 
   function speakPraise() {
-    var idx = Math.floor(Math.random() * PRAISES.length);
-    playClipQueue(['praise_' + idx], PRAISES[idx]);
-    return PRAISES[idx];
+    var persona = pickActivePersona();
+    var arr = persona === 'sau' ? PRAISE_SAU : PRAISE_DUC;
+    var idx = Math.floor(Math.random() * arr.length);
+    playClipQueue(['praise_' + persona + '_' + idx], arr[idx]);
+    return arr[idx];
   }
 
   function speakEncourage() {
-    var idx = Math.floor(Math.random() * ENCOURAGES.length);
-    playClipQueue(['encourage_' + idx], ENCOURAGES[idx]);
-    return ENCOURAGES[idx];
+    var persona = pickActivePersona();
+    var arr = persona === 'sau' ? ENC_SAU : ENC_DUC;
+    var idx = Math.floor(Math.random() * arr.length);
+    playClipQueue(['enc_' + persona + '_' + idx], arr[idx]);
+    return arr[idx];
   }
 
   function speakHint(p) {
     if (!p) return;
-    var key = 'sys_hint_add';
-    if (p.a < 10 && p.b < 10 && p.answer <= 10) {
-      key = p.op === '+' ? 'sys_hint_small_add' : 'sys_hint_small_sub';
-    } else if (p.op === '+') {
-      key = p.isCarry ? 'sys_hint_add_carry' : 'sys_hint_add';
-    } else {
-      key = p.isCarry ? 'sys_hint_sub_carry' : 'sys_hint_sub';
+    var key = p.hintAudioKey || 'sys_hint_add';
+    if (p.kind === 'addsub') {
+      if (p.a < 10 && p.b < 10 && p.answer <= 10) {
+        key = p.op === '+' ? 'sys_hint_small_add' : 'sys_hint_small_sub';
+      } else if (p.op === '+') {
+        key = p.isCarry ? 'sys_hint_add_carry' : 'sys_hint_add';
+      } else {
+        key = p.isCarry ? 'sys_hint_sub_carry' : 'sys_hint_sub';
+      }
     }
     var fallback = (p.hint && p.hint.steps) ? p.hint.steps.join('. ') : '';
     playClipQueue([key], fallback);
@@ -263,6 +324,10 @@
   global.MathAudio = {
     setSoundEnabled: function (v) { soundEnabled = !!v; },
     setVoiceEnabled: function (v) { voiceEnabled = !!v; if (!voiceEnabled) stopSpeak(); },
+    setNameMode: function (m) { nameMode = (m === 'sau' || m === 'duc') ? m : 'mixed'; },
+    setSpeechRate: function (r) { speechRate = r || 1.0; },
+    getNameMode: function () { return nameMode; },
+    getChildDisplayName: currentChildDisplayName,
     isSoundEnabled: function () { return soundEnabled; },
     isVoiceEnabled: function () { return voiceEnabled; },
     unlock: ensureAudioContext,
@@ -274,22 +339,31 @@
     haptic: haptic,
     stopSpeak: stopSpeak,
     speak: speakFallbackTTS,
+    playClip: function (key, fallback) { playClipQueue([key], fallback); },
     speakNumber: speakNumber,
     speakProblem: speakProblem,
     speakPraise: speakPraise,
     speakEncourage: speakEncourage,
     speakHint: speakHint,
     speakHello: function () {
-      playClipQueue(['sys_hello'], 'Xin chào bé yêu! Hôm nay mình cùng học toán thật vui nhé!');
+      var persona = pickActivePersona();
+      var txt = persona === 'sau'
+        ? 'Xin chào bé Sâu yêu quý! Hôm nay mình cùng học toán thật vui nhé!'
+        : 'Xin chào bạn Trọng Đức! Hôm nay chúng mình cùng khám phá toán học thật vui nhé!';
+      playClipQueue(['hello_' + persona], txt);
     },
     speakRoundWin: function () {
-      playClipQueue(['sys_round_win'], 'Hoan hô! Bé đã hoàn thành xuất sắc vòng chơi! Hãy chạm vào hộp quà để nhận phần thưởng nhé!');
+      var persona = pickActivePersona();
+      var txt = persona === 'sau'
+        ? 'Hoan hô bé Sâu! Sâu đã hoàn thành xuất sắc vòng chơi rồi!'
+        : 'Hoan hô Trọng Đức! Trọng Đức đã hoàn thành xuất sắc vòng chơi rồi!';
+      playClipQueue(['win_' + persona], txt);
     },
     speakGiftSticker: function (stickerId, title) {
-      playClipQueue(['sys_gift_prefix', 'sticker_' + stickerId], 'Chúc mừng bé nhận được hình dán ' + (title || ''));
+      playClipQueue(['sys_gift_prefix', 'sticker_' + stickerId], 'Chúc mừng con nhận được hình dán ' + (title || ''));
     },
     speakGiftAll: function () {
-      playClipQueue(['sys_gift_all'], 'Tuyệt vời! Bé đã sưu tập đủ bộ hình dán và được thưởng thêm mười ngôi sao!');
+      playClipQueue(['sys_gift_all'], 'Tuyệt vời quá! Con đã sưu tập đủ bộ hình dán và được thưởng thêm mười ngôi sao!');
     },
     speakStickerTitle: function (stickerId, title) {
       playClipQueue(['sticker_' + stickerId], title || '');

@@ -97,8 +97,8 @@ final class ViewController: UIViewController, WKScriptMessageHandler, WKNavigati
             }
             let utterance = AVSpeechUtterance(string: text)
             utterance.voice = selectYoungFemaleVietnameseVoice(lang: lang)
-            utterance.rate = 0.50
-            utterance.pitchMultiplier = 1.18
+            utterance.rate = 0.45
+            utterance.pitchMultiplier = 1.05
             utterance.volume = 1.0
             speechSynthesizer.speak(utterance)
             return
