@@ -1238,11 +1238,32 @@
     if (state.autoCountTimer) { clearTimeout(state.autoCountTimer); state.autoCountTimer = null; }
   }
 
+  function openTipsModal() {
+    MathAudio.unlock();
+    MathAudio.playClick();
+    var tips = window.MathTips ? window.MathTips.TIPS : [];
+    var html = '';
+    for (var i = 0; i < tips.length; i++) {
+      var t = tips[i];
+      html +=
+        '<button type="button" class="tip-card" data-tip-id="' + t.id + '" style="background:' + t.color + '; border-color:' + t.border + ';">' +
+        '  <div class="tip-card-head">' +
+        '    <span class="tip-card-title">' + t.title + '</span>' +
+        '    <span class="tip-speak-tag">🔊 Nghe mẹo</span>' +
+        '  </div>' +
+        t.svg +
+        '  <div class="tip-summary">' + t.summary + '</div>' +
+        '</button>';
+    }
+    $('tips-grid').innerHTML = html;
+    openModal('modal-tips');
+  }
+
   // ==================== GỢI Ý & HOÀN THÀNH VÒNG ====================
   function openHintModal() {
     if (!state.problem) return;
     MathAudio.playClick();
-    var p = state.problem, h = p.hint || { steps: [] }, calcHtml = '';
+    var p = state.problem, h = p.hint || { steps: [] }, calcHtml = '', tipHtml = '';
     if (p.kind === 'addsub' && h.showVertical) {
       calcHtml =
         '<div class="vertical-calc">' +
@@ -1252,9 +1273,17 @@
         '  <div class="vcalc-line"></div><div class="vcalc-row"><span>=</span><span class="col-tens">?</span><span class="col-ones">?</span></div>' +
         '</div>';
     }
+    var tip = window.MathTips ? window.MathTips.getTipForProblemKind(p.kind) : null;
+    if (tip) {
+      tipHtml =
+        '<div class="hint-tip-box" data-tip-id="' + tip.id + '" style="background:' + tip.color + '; border-color:' + tip.border + ';">' +
+        '  <div class="hint-tip-head"><span>📖 Mẹo nhớ: ' + tip.title + '</span><span>🔊 Chạm để nghe</span></div>' +
+        tip.svg +
+        '</div>';
+    }
     var stepsHtml = '<div class="hint-steps">';
     for (var i = 0; i < h.steps.length; i++) stepsHtml += '<div class="hint-step-item">👉 ' + h.steps[i] + '</div>';
-    $('hint-body').innerHTML = calcHtml + stepsHtml + '</div>';
+    $('hint-body').innerHTML = calcHtml + tipHtml + stepsHtml + '</div>';
     openModal('modal-hint');
     MathAudio.speakHint(p);
   }
@@ -1452,7 +1481,24 @@
       if (state.save.soundEnabled) MathAudio.playPop(3);
     });
 
+    $('btn-open-tips').addEventListener('click', openTipsModal);
     $('btn-open-album').addEventListener('click', openAlbumModal);
+
+    // Chạm thẻ Mẹo nhớ (ở modal Mẹo nhớ hoặc nhúng trong modal Gợi ý) để nghe giọng cô đọc
+    document.addEventListener('click', function (e) {
+      var tipEl = e.target.closest('[data-tip-id]');
+      if (!tipEl || !window.MathTips) return;
+      var tip = window.MathTips.getTipById(tipEl.getAttribute('data-tip-id'));
+      if (!tip) return;
+      MathAudio.unlock();
+      MathAudio.playPop(4);
+      var allCards = document.querySelectorAll('.tip-card.is-playing');
+      for (var i = 0; i < allCards.length; i++) allCards[i].classList.remove('is-playing');
+      if (tipEl.classList.contains('tip-card')) tipEl.classList.add('is-playing');
+      MathAudio.playClip(tip.audioKey, tip.summary, function () {
+        if (tipEl.classList.contains('tip-card')) tipEl.classList.remove('is-playing');
+      });
+    });
     $('btn-open-stats').addEventListener('click', function () { state.activeParentTab = 'progress'; openParentGate('stats'); });
     $('btn-edit-profile').addEventListener('click', function () { state.activeParentTab = 'voice'; openParentGate('stats'); });
 

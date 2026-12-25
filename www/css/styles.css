@@ -245,6 +245,12 @@ html, body {
   box-shadow: 0 4px 0 #028090;
 }
 
+.pill-rose {
+  background: linear-gradient(180deg, #FF758F 0%, #E84393 100%);
+  color: #FFFFFF;
+  box-shadow: 0 4px 0 #B33771;
+}
+
 .eye-timer-pill {
   background: #E0F2FE;
   border: 2px solid #38BDF8;
@@ -2055,6 +2061,93 @@ html, body {
   box-shadow: 0 4px 0 #047857;
 }
 
+/* ==================== MẸO NHỚ SIÊU DỄ (6 THẺ TRANH) ==================== */
+.tips-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.tip-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 20px;
+  border: 3px solid #E2E8F0;
+  background: #FFFFFF;
+  text-align: left;
+  cursor: pointer;
+  font-family: var(--font-main);
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.tip-card:active {
+  transform: scale(0.97);
+}
+
+.tip-card.is-playing {
+  box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.35);
+}
+
+.tip-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tip-card-title {
+  font-size: 16px;
+  font-weight: 900;
+  color: #1B4F72;
+}
+
+.tip-speak-tag {
+  background: #FFFFFF;
+  border: 2px solid rgba(0, 0, 0, 0.08);
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 900;
+  color: #1D4ED8;
+  flex-shrink: 0;
+}
+
+.tip-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.tip-summary {
+  font-size: 13px;
+  font-weight: 800;
+  color: #334155;
+  line-height: 1.35;
+}
+
+.hint-tip-box {
+  width: 100%;
+  border-radius: 18px;
+  border: 3px solid #93C5FD;
+  background: #F8FAFC;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.hint-tip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 900;
+  color: #1D4ED8;
+}
+
 .modal-rest-card {
   text-align: center;
   max-width: 540px;
@@ -2119,4 +2212,5 @@ html, body {
   .choice-btn { min-height: 64px; font-size: 28px; }
   .stats-levels-list { grid-template-columns: 1fr; }
   .name-inputs-grid { grid-template-columns: 1fr; }
+  .tips-grid { grid-template-columns: 1fr; }
 }
