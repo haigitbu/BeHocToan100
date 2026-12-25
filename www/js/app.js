@@ -1,7 +1,7 @@
 /**
- * app.js v2.2 — Bé Sâu (Trọng Đức) Học Toán 100
- * Trang chủ 3 tầng gọn gàng • 6 Phân khu • Tập viết số 0–9 • Khung 10 • Trục số nhảy bước
- * Góc Phụ Huynh 3 tab • Bộ lọc 5 tuổi • Sổ tay ôn sai • Hẹn giờ bảo vệ mắt thông minh
+ * app.js v2.3 — Ứng dụng Bé học toán TTH (Tiền Tiểu Học)
+ * Hỗ trợ nhập động Tên ở nhà & Tên đi học của bé (không cố định tên)
+ * Trang chủ 3 tầng • 6 Phân khu • Tập viết số 0–9 • Khung 10 • Trục số • Góc Phụ Huynh 3 tab
  */
 (function () {
   'use strict';
@@ -22,7 +22,9 @@
     activeZone: 'addsub',
     opMode: 'mixed',
     inputMode: 'choices',
-    nameMode: 'mixed',
+    homeName: '',
+    schoolName: '',
+    nameMode: 'mixed', // 'mixed' | 'home' | 'school'
     speechRate: 1.0,
     eyeLimitMin: 0, // 0 = tắt, 10, 15, 20 phút
     age5Mode: false,
@@ -78,6 +80,8 @@
       if (!merged.zoneSolved) merged.zoneSolved = cloneObj(defaultSave.zoneSolved);
       if (!Array.isArray(merged.unlockedStickers)) merged.unlockedStickers = [];
       if (!Array.isArray(merged.mistakeNotebook)) merged.mistakeNotebook = [];
+      if (merged.nameMode === 'sau') merged.nameMode = 'home';
+      if (merged.nameMode === 'duc') merged.nameMode = 'school';
       return merged;
     } catch (e) {
       return cloneObj(defaultSave);
@@ -95,16 +99,72 @@
     return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
   }
 
+  function cleanName(s) {
+    return (s || '').replace(/\s+/g, ' ').trim();
+  }
+
+  function formatHomeCall(raw) {
+    var s = cleanName(raw);
+    if (!s) return '';
+    return (!/^bé\s/i.test(s) && s.split(' ').length === 1) ? ('bé ' + s) : s;
+  }
+
   function childShortName() {
-    if (state.save.nameMode === 'duc') return 'Trọng Đức';
-    if (state.save.nameMode === 'sau') return 'bé Sâu';
-    return (state.roundIndex % 2 === 0) ? 'bé Sâu' : 'Trọng Đức';
+    var h = formatHomeCall(state.save.homeName);
+    var s = cleanName(state.save.schoolName);
+    if (!h && !s) return 'bé yêu';
+    if (state.save.nameMode === 'school') return s || h;
+    if (state.save.nameMode === 'home') return h || s;
+    if (h && s) return (state.roundIndex % 2 === 0) ? h : s;
+    return h || s;
+  }
+
+  function childFullDisplay() {
+    var h = cleanName(state.save.homeName);
+    var s = cleanName(state.save.schoolName);
+    if (s && h) return s + ' (' + formatHomeCall(h) + ')';
+    if (s) return s;
+    if (h) return formatHomeCall(h);
+    return 'Bé yêu';
+  }
+
+  function childPrimaryShort() {
+    var h = formatHomeCall(state.save.homeName);
+    var s = cleanName(state.save.schoolName);
+    return h || s || 'bé';
+  }
+
+  function syncChildNameUI() {
+    var h = cleanName(state.save.homeName);
+    var s = cleanName(state.save.schoolName);
+    var primary = childPrimaryShort();
+    var full = childFullDisplay();
+
+    $('home-greeting').textContent = (h || s)
+      ? ('Góc học toán vui nhộn của ' + full)
+      : 'Góc học toán tiền tiểu học dành cho bé yêu';
+    $('btn-edit-profile').textContent = (h || s) ? '✏️ Đổi tên bé' : '✏️ Nhập tên bé';
+    $('daily-title-text').textContent = 'Bài học hôm nay của ' + primary;
+    $('themes-modal-title').textContent = '🎨 Chọn Thế Giới Hình Ảnh Của ' + primary;
+    $('hint-modal-title').textContent = '💡 Gợi ý thông minh cho ' + primary;
+    $('album-modal-title').textContent = 'Bộ Sưu Tập Hình Dán Của ' + primary;
+    $('stats-modal-title').textContent = (h || s) ? ('📊 Góc Phụ Huynh — ' + full) : '📊 Góc Phụ Huynh';
+    $('mistakes-heading').textContent = 'Sổ tay câu ' + primary + ' hay nhầm';
+    $('rest-title').textContent = '🌙 Đến giờ nghỉ mắt rồi ' + primary + ' ơi!';
+    $('rest-body').textContent = full + ' đã học rất chăm chỉ! Con hãy đứng dậy uống ngụm nước và nhìn ra xa một chút cho đôi mắt thật khỏe nhé!';
+
+    if ($('opt-name-mixed')) {
+      $('opt-name-mixed').textContent = (h && s) ? ('Đan xen (' + h + ' & ' + s + ')') : 'Đan xen cả 2 tên';
+      $('opt-name-home').textContent = h ? ('Chỉ gọi ' + formatHomeCall(h)) : 'Chỉ gọi tên ở nhà';
+      $('opt-name-school').textContent = s ? ('Chỉ gọi ' + s) : 'Chỉ gọi tên đi học';
+    }
   }
 
   // ==================== KHỞI TẠO & HẸN GIỜ BẢO VỆ MẮT ====================
   function init() {
     MathAudio.setSoundEnabled(state.save.soundEnabled);
     MathAudio.setVoiceEnabled(state.save.voiceEnabled);
+    MathAudio.setChildNames(state.save.homeName, state.save.schoolName);
     MathAudio.setNameMode(state.save.nameMode);
     MathAudio.setSpeechRate(state.save.speechRate);
 
@@ -236,13 +296,14 @@
   }
 
   function syncHomeUI() {
+    syncChildNameUI();
     $('home-star-total').textContent = state.save.stars;
     $('home-sticker-count').textContent = state.save.unlockedStickers.length + '/' + MathThemes.STICKERS.length;
     $('home-theme-label').textContent = state.save.themeId === 'random' ? 'Ngẫu nhiên' : MathThemes.getThemeById(state.save.themeId).shortName;
 
     var dailyBadge = $('daily-status-badge');
     if (state.save.dailyCompletedDate === todayStamp()) {
-      dailyBadge.textContent = '✓ Hôm nay Sâu đã xong!';
+      dailyBadge.textContent = '✓ Hôm nay ' + childPrimaryShort() + ' đã xong!';
       dailyBadge.classList.add('done-today');
     } else {
       var mCount = state.save.mistakeNotebook.length;
@@ -1211,7 +1272,7 @@
     var lv = MathEngine.getLevel(state.levelId);
     $('btn-open-gift').classList.remove('hidden');
     $('reward-reveal').classList.add('hidden');
-    $('celebrate-title').textContent = 'Chúc mừng Bé Trọng Đức (Sâu)!';
+    $('celebrate-title').textContent = 'Chúc mừng ' + childFullDisplay() + '!';
     $('celebrate-sub').textContent = 'Con đã hoàn thành xuất sắc "' + lv.title + '" và đang có ' + state.save.stars + ' ngôi sao ⭐!';
     openModal('modal-celebrate');
     MathAudio.playFanfare();
@@ -1234,7 +1295,7 @@
     } else {
       $('reward-sticker-art').style.background = '#FFF9DB';
       $('reward-sticker-art').innerHTML = '<span style="font-size:62px;">👑</span>';
-      $('reward-sticker-name').textContent = '👑 Bé Sâu đã sưu tập đủ bộ! Thưởng thêm +10 ⭐!';
+      $('reward-sticker-name').textContent = '👑 ' + childPrimaryShort() + ' đã sưu tập đủ bộ! Thưởng thêm +10 ⭐!';
       MathAudio.speakGiftAll();
     }
   }
@@ -1300,14 +1361,18 @@
     $('mistakes-count').textContent = mList.length;
     $('btn-review-mistakes').classList.toggle('hidden', mList.length === 0);
     if (mList.length === 0) {
-      $('mistakes-list').innerHTML = '<span class="setting-note">Tuyệt vời! Bé Sâu chưa có câu nào cần ôn lại.</span>';
+      $('mistakes-list').innerHTML = '<span class="setting-note">Tuyệt vời! ' + childPrimaryShort() + ' chưa có câu nào cần ôn lại.</span>';
     } else {
       $('mistakes-list').innerHTML = mList.map(function (m) {
         return '<span class="mistake-chip">' + m.summaryText + '</span>';
       }).join('');
     }
 
-    // Tab 2: Giọng đọc & Hẹn giờ mắt
+    // Tab 2: Hồ sơ tên bé, Giọng đọc & Hẹn giờ mắt
+    $('input-home-name').value = s.homeName || '';
+    $('input-school-name').value = s.schoolName || '';
+    syncChildNameUI();
+
     var nmBtns = $('name-mode-selector').querySelectorAll('.seg-btn');
     for (var i = 0; i < nmBtns.length; i++) nmBtns[i].classList.toggle('active', nmBtns[i].getAttribute('data-name-mode') === s.nameMode);
     var rtBtns = $('rate-mode-selector').querySelectorAll('.seg-btn');
@@ -1388,7 +1453,20 @@
     });
 
     $('btn-open-album').addEventListener('click', openAlbumModal);
-    $('btn-open-stats').addEventListener('click', function () { openParentGate('stats'); });
+    $('btn-open-stats').addEventListener('click', function () { state.activeParentTab = 'progress'; openParentGate('stats'); });
+    $('btn-edit-profile').addEventListener('click', function () { state.activeParentTab = 'voice'; openParentGate('stats'); });
+
+    $('btn-save-names').addEventListener('click', function () {
+      MathAudio.unlock();
+      MathAudio.playClick();
+      state.save.homeName = cleanName($('input-home-name').value);
+      state.save.schoolName = cleanName($('input-school-name').value);
+      MathAudio.setChildNames(state.save.homeName, state.save.schoolName);
+      persistSave();
+      syncHomeUI();
+      openStatsModal();
+      MathAudio.speakHello();
+    });
 
     // Khóa phụ huynh (mở cài đặt hoặc mở thêm +10 phút nghỉ mắt)
     $('gate-choices').addEventListener('click', function (e) {
@@ -1570,10 +1648,15 @@
     });
 
     $('btn-reset-progress').addEventListener('click', function () {
-      if (window.confirm('Bạn có chắc muốn đặt lại toàn bộ ngôi sao, hình dán và lịch sử học của bé Sâu không?')) {
+      if (window.confirm('Bạn có chắc muốn đặt lại toàn bộ ngôi sao, hình dán và lịch sử học của bé không?')) {
+        var keepHome = state.save.homeName;
+        var keepSchool = state.save.schoolName;
         state.save = cloneObj(defaultSave);
+        state.save.homeName = keepHome;
+        state.save.schoolName = keepSchool;
         state.eyeElapsedSec = 0; state.eyeRestPending = false;
         persistSave(); closeModal('modal-stats');
+        MathAudio.setChildNames(state.save.homeName, state.save.schoolName);
         MathAudio.setNameMode(state.save.nameMode); MathAudio.setSpeechRate(state.save.speechRate);
         renderThemePicker(); renderZoneTabs(); renderLevelsGrid(); syncHomeUI();
       }

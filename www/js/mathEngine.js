@@ -155,12 +155,12 @@
     // ===== ĐẶC BIỆT: BÀI HỌC HÔM NAY & ÔN CÂU HAY SAI =====
     {
       id: 'daily', zone: 'daily', grade1Only: false,
-      title: 'Bài học hôm nay của bé Sâu', subtitle: '10 câu trộn đủ 6 khu & ôn lỗi', badge: 'Mỗi ngày',
+      title: 'Bài học hôm nay', subtitle: '10 câu trộn đủ 6 khu & ôn lỗi', badge: 'Mỗi ngày',
       max: 100, color: '#FF9F1A', shadow: '#CC7A00', desc: 'Tổng hợp toàn diện 6 khu học tập'
     },
     {
       id: 'review', zone: 'review', grade1Only: false,
-      title: 'Sổ tay ôn lại câu hay sai', subtitle: 'Ôn tập những câu Sâu từng nhầm', badge: 'Ôn tập',
+      title: 'Sổ tay ôn lại câu hay sai', subtitle: 'Ôn tập những câu bé từng nhầm', badge: 'Ôn tập',
       max: 100, color: '#FF5E7E', shadow: '#C0392B', desc: 'Củng cố chắc các dạng bài bé còn lúng túng'
     }
   ];
