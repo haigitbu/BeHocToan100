@@ -632,12 +632,12 @@
     renderChoiceButtons(p.choices, true);
   }
 
-  // ---------- TIỆN ÍCH VẼ HÌNH & BÓ 10 ----------
-  function renderTenBundleHtml(theme, item, isSubtracted) {
+  // ---------- TIỆN ÍCH VẼ HÌNH & BÓ 10 (TỰ CO GIÃN CÂN ĐỐI THEO SỐ LƯỢNG) ----------
+  function renderTenBundleHtml(theme, item, isSubtracted, isLarge) {
     var minis = '';
     for (var i = 0; i < 10; i++) minis += item.svg;
     return (
-      '<div class="ten-bundle' + (isSubtracted ? ' subtracted' : ' countable') + '" data-value="10" style="background:' + theme.bundleBg + '; border-color:' + theme.bundleBorder + ';">' +
+      '<div class="ten-bundle' + (isLarge ? ' bundle-lg' : '') + (isSubtracted ? ' subtracted' : ' countable') + '" data-value="10" style="background:' + theme.bundleBg + '; border-color:' + theme.bundleBorder + ';">' +
       '  <div class="ten-bundle-mini-grid">' + minis + '</div>' +
       '  <div class="ten-bundle-tag">' + theme.bundleLabel + '</div>' +
       '</div>'
@@ -648,10 +648,17 @@
     return '<div class="item-token ' + sizeClass + (isSubtracted ? ' subtracted' : ' countable') + '" data-value="1">' + item.svg + '</div>';
   }
 
+  function pickSingleSizeClass(total) {
+    if (total <= 3) return 'size-xxl';
+    if (total <= 5) return 'size-xl';
+    if (total <= 8) return 'size-lg';
+    return 'size-md';
+  }
+
   function renderQuantityMarkup(total, subtractedCount, useBundles, theme, item) {
     if (!useBundles) {
       var html = '<div class="items-grid">';
-      var sizeCls = total > 8 ? 'size-md' : '';
+      var sizeCls = pickSingleSizeClass(total);
       for (var i = 0; i < total; i++) {
         html += renderSingleItemHtml(item, sizeCls, i >= (total - subtractedCount));
       }
@@ -659,16 +666,17 @@
     }
     var tens = Math.floor(total / 10);
     var ones = total % 10;
+    var largeBundles = tens <= 4;
     var out = '<div class="tens-ones-layout">';
     if (tens > 0) {
       out += '<div class="tens-zone">';
-      for (var t = 0; t < tens; t++) out += renderTenBundleHtml(theme, item, false);
+      for (var t = 0; t < tens; t++) out += renderTenBundleHtml(theme, item, false, largeBundles);
       out += '</div>';
     }
     if (tens > 0 && ones > 0) out += '<div class="zone-divider"></div>';
     if (ones > 0) {
       out += '<div class="ones-zone items-grid compact-ones">';
-      var sz = tens >= 5 ? 'size-sm' : 'size-md';
+      var sz = tens >= 6 ? 'size-sm' : (tens <= 3 ? 'size-md' : 'size-sm-md');
       for (var o = 0; o < ones; o++) out += renderSingleItemHtml(item, sz, false);
       out += '</div>';
     }
@@ -681,18 +689,19 @@
     if (aO < bO && aT > 0) { aT -= 1; aO += 10; }
     var rT = Math.max(0, aT - bT), sT = Math.min(aT, bT);
     var rO = Math.max(0, aO - bO), sO = Math.min(aO, bO);
+    var largeBundles = aT <= 5;
 
     var out = '<div class="tens-ones-layout">';
     if (aT > 0) {
       out += '<div class="tens-zone">';
-      for (var rt = 0; rt < rT; rt++) out += renderTenBundleHtml(theme, item, false);
-      for (var st = 0; st < sT; st++) out += renderTenBundleHtml(theme, item, true);
+      for (var rt = 0; rt < rT; rt++) out += renderTenBundleHtml(theme, item, false, largeBundles);
+      for (var st = 0; st < sT; st++) out += renderTenBundleHtml(theme, item, true, largeBundles);
       out += '</div>';
     }
     if (aT > 0 && aO > 0) out += '<div class="zone-divider"></div>';
     if (aO > 0) {
       out += '<div class="ones-zone items-grid compact-ones">';
-      var sz = aO > 10 ? 'size-sm' : 'size-md';
+      var sz = aO > 10 ? 'size-sm' : (aT <= 4 ? 'size-md' : 'size-sm-md');
       for (var ro = 0; ro < rO; ro++) out += renderSingleItemHtml(item, sz, false);
       for (var so = 0; so < sO; so++) out += renderSingleItemHtml(item, sz, true);
       out += '</div>';
@@ -745,17 +754,25 @@
 
     $('game-stars').textContent = state.save.stars;
     MathAudio.playCorrect();
-    var praise = MathAudio.speakPraise();
+    state.roundIndex += 1;
+    var advanced = false;
+    function advanceAfterPraise() {
+      if (advanced || state.currentScreen !== 'game') return;
+      advanced = true;
+      setTimeout(function () {
+        if (state.currentScreen !== 'game') return;
+        if (state.roundIndex >= QUESTIONS_PER_ROUND) finishRound();
+        else nextQuestion();
+      }, 320);
+    }
+
+    var praise = MathAudio.speakPraise(advanceAfterPraise);
     $('mascot-speech').textContent = praise;
     showPraiseToast('⭐ ' + praise);
     launchConfetti(60);
 
-    state.roundIndex += 1;
-    setTimeout(function () {
-      if (state.currentScreen !== 'game') return;
-      if (state.roundIndex >= QUESTIONS_PER_ROUND) finishRound();
-      else nextQuestion();
-    }, 1550);
+    // Dự phòng an toàn tuyệt đối (tối đa 5 giây) để không bao giờ bị treo chuyển câu
+    setTimeout(advanceAfterPraise, 5000);
   }
 
   function onWrongAnswer(btnEl) {
@@ -874,8 +891,11 @@
   }
 
   // ==================== CHẠM ĐẾM & ĐẾM TỰ ĐỘNG ====================
-  function onTapCountable(el) {
-    if (el.classList.contains('counted') || el.classList.contains('subtracted')) return;
+  function onTapCountable(el, onSpokenDone) {
+    if (el.classList.contains('counted') || el.classList.contains('subtracted')) {
+      if (onSpokenDone) onSpokenDone();
+      return;
+    }
     MathAudio.unlock();
     var val = parseInt(el.getAttribute('data-value'), 10) || 1;
     state.tapCount += val;
@@ -889,7 +909,7 @@
     $('tap-count-val').textContent = state.tapCount;
     MathAudio.playPop(state.tapCount);
     MathAudio.haptic('light');
-    MathAudio.speakNumber(state.tapCount);
+    MathAudio.speakNumber(state.tapCount, onSpokenDone);
   }
 
   function startAutoCount() {
@@ -905,19 +925,25 @@
     $('tap-count-val').textContent = '0';
 
     var idx = 0;
+    var active = true;
+    state.autoCountCancel = function () { active = false; };
     function step() {
-      if (idx >= countables.length || state.solvedCurrent || state.currentScreen !== 'game') {
+      if (!active || idx >= countables.length || state.solvedCurrent || state.currentScreen !== 'game') {
         stopAutoCount();
         return;
       }
-      onTapCountable(countables[idx]);
+      var el = countables[idx];
       idx += 1;
-      state.autoCountTimer = setTimeout(step, 760);
+      onTapCountable(el, function () {
+        if (!active) return;
+        state.autoCountTimer = setTimeout(step, 140);
+      });
     }
     step();
   }
 
   function stopAutoCount() {
+    if (state.autoCountCancel) { state.autoCountCancel(); state.autoCountCancel = null; }
     if (state.autoCountTimer) { clearTimeout(state.autoCountTimer); state.autoCountTimer = null; }
   }
 

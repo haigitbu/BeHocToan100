@@ -723,6 +723,22 @@ html, body {
   box-shadow: var(--shadow-soft);
   padding: 14px 16px;
   display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 16px;
+  overflow: hidden;
+}
+
+.visual-group {
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  background: #F8FAFC;
+  border: 3px solid #E2E8F0;
+  border-radius: 22px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 14px;
@@ -730,61 +746,47 @@ html, body {
   -webkit-overflow-scrolling: touch;
 }
 
-.visual-group {
-  flex: 1;
-  height: 100%;
-  min-height: 150px;
-  background: #F8FAFC;
-  border: 3px solid #E2E8F0;
-  border-radius: 20px;
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-
-.visual-group.group-a { border-color: #93C5FD; background: rgba(239, 246, 255, 0.92); }
-.visual-group.group-b { border-color: #FCD34D; background: rgba(255, 251, 235, 0.92); }
-.visual-group.group-sub { border-color: #F9A8D4; background: rgba(253, 242, 248, 0.92); }
+.visual-group.group-a { border-color: #93C5FD; background: rgba(239, 246, 255, 0.94); }
+.visual-group.group-b { border-color: #FCD34D; background: rgba(255, 251, 235, 0.94); }
+.visual-group.group-sub { border-color: #F9A8D4; background: rgba(253, 242, 248, 0.94); }
 
 .group-caption {
-  font-size: 15px;
+  font-size: 23px;
   font-weight: 900;
-  color: #334155;
+  color: #1E293B;
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 10px;
   flex-wrap: wrap;
   justify-content: center;
 }
 
-.caption-pill { padding: 2px 10px; border-radius: 999px; font-size: 13px; color: #FFFFFF; }
+.caption-pill { padding: 4px 15px; border-radius: 999px; font-size: 21px; color: #FFFFFF; box-shadow: 0 3px 8px rgba(0,0,0,0.12); }
 .pill-blue-tag { background: #3B82F6; }
 .pill-orange-tag { background: #F59E0B; }
 .pill-pink-tag { background: #EC4899; }
 
 .visual-op-divider {
-  width: 54px; height: 54px;
+  width: 68px; height: 68px;
+  align-self: center;
   border-radius: 50%;
   background: #2ECC71;
   color: #FFFFFF;
-  font-size: 36px;
+  font-size: 44px;
   font-weight: 900;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 5px 0 #239B56;
+  box-shadow: 0 6px 0 #239B56;
   flex-shrink: 0;
 }
 
 .visual-op-divider.compare-mid {
-  width: 78px; height: 78px;
+  width: 82px; height: 82px;
   background: #FFF9E6;
   border: 4px dashed #FF9F1A;
   color: #D97706;
-  font-size: 46px;
+  font-size: 48px;
   box-shadow: none;
 }
 
@@ -795,41 +797,47 @@ html, body {
   color: #196F3D;
 }
 
-/* Tokens & Ten-bundles */
-.items-grid { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 9px; max-width: 440px; }
-.items-grid.compact-ones { gap: 6px; max-width: 100%; }
+/* Tokens & Ten-bundles — Cân đối và phóng to đẹp mắt cho bé 5 tuổi */
+.items-grid { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px; max-width: 100%; }
+.items-grid.compact-ones { gap: 8px; max-width: 100%; }
 
 .item-token {
   position: relative;
-  width: 64px; height: 64px;
-  border-radius: 16px;
+  width: 92px; height: 92px;
+  border-radius: 22px;
   background: #FFFFFF;
-  border: 2.5px solid #E2E8F0;
+  border: 3px solid #E2E8F0;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.08);
+  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.10);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
 }
 
-.item-token.size-md { width: 52px; height: 52px; border-radius: 14px; }
-.item-token.size-sm { width: 44px; height: 44px; border-radius: 12px; }
-.item-token .item-svg { width: 84%; height: 84%; display: block; }
-.item-token.counted { border-color: #FF9F1A; background: #FFF9DB; transform: scale(1.06); }
+.item-token.size-xxl { width: 132px; height: 132px; border-radius: 28px; border-width: 3.5px; }
+.item-token.size-xl { width: 112px; height: 112px; border-radius: 24px; border-width: 3px; }
+.item-token.size-lg { width: 92px; height: 92px; border-radius: 20px; }
+.item-token.size-md { width: 76px; height: 76px; border-radius: 18px; }
+.item-token.size-sm-md { width: 62px; height: 62px; border-radius: 15px; }
+.item-token.size-sm { width: 52px; height: 52px; border-radius: 13px; }
+.item-token .item-svg { width: 86%; height: 86%; display: block; }
+.item-token.counted { border-color: #FF9F1A; background: #FFF9DB; transform: scale(1.06); box-shadow: 0 8px 18px rgba(255,159,26,0.3); }
 
 .count-badge {
   position: absolute;
-  top: -8px; right: -8px;
-  min-width: 24px; height: 24px;
-  padding: 0 5px;
+  top: -10px; right: -10px;
+  min-width: 30px; height: 30px;
+  padding: 0 6px;
   border-radius: 999px;
   background: #FF6B6B;
   color: #FFFFFF;
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 900;
   display: flex;
   align-items: center;
   justify-content: center;
+  box-shadow: 0 3px 6px rgba(0,0,0,0.22);
 }
 
 .item-token.subtracted, .ten-bundle.subtracted {
@@ -845,35 +853,38 @@ html, body {
   position: absolute;
   top: 50%; left: 50%;
   transform: translate(-50%, -50%);
-  font-size: 36px;
+  font-size: 46px;
   font-weight: 900;
   color: #E11D48;
   text-shadow: 0 2px 6px rgba(255,255,255,0.95);
   pointer-events: none;
 }
 
-.tens-ones-layout { width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 9px; }
-.tens-zone, .ones-zone { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 7px; }
-.zone-divider { width: 2px; height: 50px; background: #CBD5E1; border-radius: 2px; }
+.tens-ones-layout { width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; }
+.tens-zone, .ones-zone { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
+.zone-divider { width: 3px; height: 64px; background: #CBD5E1; border-radius: 2px; }
 
 .ten-bundle {
   position: relative;
-  width: 102px;
-  padding: 5px;
-  border-radius: 15px;
+  width: 112px;
+  padding: 6px;
+  border-radius: 16px;
   border: 3px solid #F5B041;
   background: #FFF9E6;
   cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
+  box-shadow: 0 5px 12px rgba(245,176,65,0.22);
 }
 
+.ten-bundle.bundle-lg { width: 136px; padding: 8px; border-radius: 18px; }
 .ten-bundle.counted { border-color: #2ECC71; background: #EAFAF1; transform: scale(1.05); }
-.ten-bundle-mini-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1px; width: 100%; }
-.ten-bundle-mini-grid .item-svg { width: 17px; height: 17px; display: block; }
-.ten-bundle-tag { background: #2980B9; color: #FFFFFF; font-size: 11px; font-weight: 900; padding: 1px 8px; border-radius: 999px; }
+.ten-bundle-mini-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; width: 100%; }
+.ten-bundle-mini-grid .item-svg { width: 19px; height: 19px; display: block; }
+.ten-bundle.bundle-lg .ten-bundle-mini-grid .item-svg { width: 23px; height: 23px; }
+.ten-bundle-tag { background: #2980B9; color: #FFFFFF; font-size: 13px; font-weight: 900; padding: 2px 10px; border-radius: 999px; }
 
 /* ==================== DẠNG BÀI MỚI: SO SÁNH, BÓNG BAY, XẾP SỐ, NHÀ TÁCH GỘP, ĐOÀN TÀU, HÌNH KHỐI, ĐỒNG HỒ ==================== */
 .big-number-card {
@@ -1481,8 +1492,13 @@ html, body {
   .mascot-helper { max-width: 100%; order: 2; }
   .equation-display { order: 1; width: 100%; }
   .count-tools { order: 3; flex-direction: row; align-items: center; }
-  .visual-board { flex-direction: column; }
-  .visual-group { width: 100%; height: auto; min-height: 110px; }
+  .visual-board { flex-direction: column; overflow-y: auto; }
+  .visual-group { width: 100%; height: auto; flex: none; min-height: 120px; overflow-y: visible; }
+  .item-token.size-xxl { width: 96px; height: 96px; }
+  .item-token.size-xl { width: 82px; height: 82px; }
+  .item-token.size-lg { width: 70px; height: 70px; }
+  .group-caption { font-size: 18px; }
+  .caption-pill { font-size: 16px; }
   .album-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .stats-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .btn-label { display: none; }

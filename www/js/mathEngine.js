@@ -761,8 +761,8 @@
 
   function spokenProblem(p, itemName) {
     if (p.kind !== 'addsub') return p.spokenText || '';
-    if (p.op === '+') return p.a + ' ' + itemName + ' cộng thêm ' + p.b + ' bằng mấy?';
-    return 'Có ' + p.a + ' ' + itemName + ', bớt đi ' + p.b + ' còn lại mấy?';
+    if (p.op === '+') return p.a + ' ' + itemName + ' cộng ' + p.b + ' ' + itemName + ' bằng mấy ' + itemName + '?';
+    return 'Có ' + p.a + ' ' + itemName + ', bớt đi ' + p.b + ' ' + itemName + ', còn lại mấy ' + itemName + '?';
   }
 
   global.MathEngine = {

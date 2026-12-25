@@ -1,7 +1,8 @@
 /**
- * audio.js v2 — Âm thanh vui nhộn + Giọng đọc cô gái trẻ tiếng Việt ẤM, CHẬM RÃI, KHÔNG RỚT CHỮ CUỐI
- * - Sử dụng bộ 237 tệp MP3 có đệm cuối 220ms + nhịp chuyển 75ms giúp iPadOS 15 phát trọn âm cuối
- * - Hỗ trợ xưng hô cá nhân hóa: Đan xen ("bé Sâu" / "Trọng Đức"), Chỉ gọi bé Sâu, Chỉ gọi Trọng Đức
+ * audio.js v2.1 — Giọng cô gái trẻ tiếng Việt ẤM ÁP, NHANH NHẸN TỰ NHIÊN, TUYỆT ĐỐI KHÔNG RỚT CHỮ CUỐI
+ * - Câu phép tính đầy đủ vật phẩm: "5 quả chuối cộng 1 quả chuối bằng mấy quả chuối?"
+ * - Hỗ trợ callback onComplete để app CHỈ chuyển câu / đếm bước tiếp sau khi đọc trọn vẹn 100% câu
+ * - 1 HTMLAudioElement duy nhất tương thích hoàn hảo iPadOS 15 (WKWebView) & Windows
  */
 (function (global) {
   'use strict';
@@ -11,14 +12,14 @@
   var soundEnabled = true;
   var voiceEnabled = true;
   var nameMode = 'mixed'; // 'mixed' | 'sau' | 'duc'
-  var speechRate = 1.0;   // 0.92 (chậm hơn) hoặc 1.0 (chuẩn ấm chậm sẵn)
+  var speechRate = 1.0;   // 1.0 (nhanh nhẹn ấm áp mặc định), 1.12 (hơi nhanh), 0.88 (chậm rãi)
   var nameFlip = 0;
 
-  // Dùng 1 HTMLAudioElement duy nhất giúp iPadOS 15 phát chuỗi âm thanh mượt không bị chặn
   var voicePlayer = new Audio();
   voicePlayer.preload = 'auto';
   var queueToken = 0;
   var nextTimer = null;
+  var safetyTimer = null;
 
   var PRAISE_SAU = [
     'Giỏi quá bé Sâu ơi!',
@@ -67,9 +68,7 @@
     if (!soundEnabled) return null;
     if (!audioCtx) {
       var Ctx = global.AudioContext || global.webkitAudioContext;
-      if (Ctx) {
-        audioCtx = new Ctx();
-      }
+      if (Ctx) audioCtx = new Ctx();
     }
     if (audioCtx && audioCtx.state === 'suspended') {
       try { audioCtx.resume(); } catch (e) {}
@@ -96,8 +95,7 @@
 
   function playPop(stepIndex) {
     var scale = [523.25, 587.33, 659.25, 698.46, 783.99, 880.0, 987.77, 1046.5];
-    var freq = scale[(stepIndex || 0) % scale.length];
-    playTone(freq, 0.14, 'triangle', 0.24, 0);
+    playTone(scale[(stepIndex || 0) % scale.length], 0.14, 'triangle', 0.24, 0);
   }
 
   function playClick() {
@@ -142,12 +140,14 @@
     } catch (e) {}
   }
 
+  function clearTimers() {
+    if (nextTimer) { clearTimeout(nextTimer); nextTimer = null; }
+    if (safetyTimer) { clearTimeout(safetyTimer); safetyTimer = null; }
+  }
+
   function stopSpeak() {
     queueToken += 1;
-    if (nextTimer) {
-      clearTimeout(nextTimer);
-      nextTimer = null;
-    }
+    clearTimers();
     try {
       voicePlayer.onended = null;
       voicePlayer.onerror = null;
@@ -164,11 +164,15 @@
     } catch (e) {}
   }
 
-  function speakFallbackTTS(text) {
-    if (!voiceEnabled || !text) return;
+  function speakFallbackTTS(text, onComplete) {
+    if (!voiceEnabled || !text) {
+      if (onComplete) setTimeout(onComplete, 100);
+      return;
+    }
     try {
       if (global.webkit && global.webkit.messageHandlers && global.webkit.messageHandlers.tts) {
         global.webkit.messageHandlers.tts.postMessage({ text: String(text), lang: 'vi-VN' });
+        if (onComplete) setTimeout(onComplete, Math.max(1200, text.length * 65));
         return;
       }
     } catch (e) {}
@@ -178,8 +182,8 @@
         global.speechSynthesis.cancel();
         var utter = new SpeechSynthesisUtterance(String(text));
         utter.lang = 'vi-VN';
-        utter.rate = 0.88 * speechRate;
-        utter.pitch = 1.04;
+        utter.rate = 1.05 * speechRate;
+        utter.pitch = 1.02;
         var voices = global.speechSynthesis.getVoices ? global.speechSynthesis.getVoices() : [];
         var chosen = null;
         for (var i = 0; i < voices.length; i++) {
@@ -195,113 +199,156 @@
           }
         }
         if (chosen) utter.voice = chosen;
+        if (onComplete) {
+          var done = false;
+          utter.onend = function () { if (!done) { done = true; onComplete(); } };
+          utter.onerror = function () { if (!done) { done = true; onComplete(); } };
+        }
         global.speechSynthesis.speak(utter);
+        return;
       }
     } catch (e) {}
+
+    if (onComplete) setTimeout(onComplete, 900);
   }
 
   /**
-   * Phát chuỗi tệp MP3 có đệm cuối 220ms + nghỉ 75ms giữa các đoạn để KHÔNG BAO GIỜ rớt chữ cuối
+   * Phát lần lượt chuỗi tệp MP3 (không cắt đuôi, giữ trọn 100% chữ cuối)
+   * và chỉ gọi onComplete sau khi tệp cuối cùng phát xong hoàn toàn.
    */
-  function playClipQueue(keys, fallbackText) {
-    if (!voiceEnabled) return;
+  function playClipQueue(keys, fallbackText, onComplete) {
+    if (!voiceEnabled) {
+      if (onComplete) setTimeout(onComplete, 900);
+      return;
+    }
     stopSpeak();
     if (!keys || !keys.length) {
-      if (fallbackText) speakFallbackTTS(fallbackText);
+      speakFallbackTTS(fallbackText, onComplete);
       return;
     }
 
     var myToken = queueToken;
     var index = 0;
+    var completed = false;
+
+    function finishQueue() {
+      if (completed || myToken !== queueToken) return;
+      completed = true;
+      clearTimers();
+      if (onComplete) onComplete();
+    }
 
     function playNext() {
       if (myToken !== queueToken || !voiceEnabled) return;
-      if (index >= keys.length) return;
+      if (index >= keys.length) {
+        // Đợi thêm 120ms sau sự kiện onended cuối cùng để loa iPad xả trọn vẹn phần đệm âm cuối
+        nextTimer = setTimeout(finishQueue, 120);
+        return;
+      }
 
       var key = keys[index];
       index += 1;
 
+      clearTimers();
+      // Hẹn giờ an toàn (nếu thiết bị chặn autoplay khi chưa chạm lần đầu)
+      safetyTimer = setTimeout(function () {
+        if (myToken === queueToken && voicePlayer.paused) {
+          finishQueue();
+        }
+      }, 6000);
+
       voicePlayer.onended = function () {
         if (myToken !== queueToken) return;
+        clearTimers();
         if (index < keys.length) {
+          // Các từ đã có 140ms đệm đuôi tự nhiên nên chuyển nối chỉ cần 15ms để câu đọc trôi chảy không giật
           nextTimer = setTimeout(function () {
             if (myToken === queueToken) playNext();
-          }, 75);
-        }
-      };
-      voicePlayer.onerror = function () {
-        if (myToken === queueToken && fallbackText) {
-          speakFallbackTTS(fallbackText);
+          }, 15);
+        } else {
+          nextTimer = setTimeout(finishQueue, 120);
         }
       };
 
+      voicePlayer.onerror = function () {
+        if (myToken !== queueToken) return;
+        clearTimers();
+        if (fallbackText) speakFallbackTTS(fallbackText, finishQueue);
+        else finishQueue();
+      };
+
       voicePlayer.src = AUDIO_BASE + key + '.mp3';
-      try {
-        voicePlayer.playbackRate = speechRate;
-      } catch (e) {}
+      try { voicePlayer.playbackRate = speechRate; } catch (e) {}
 
       try {
         var p = voicePlayer.play();
         if (p && typeof p.catch === 'function') {
           p.catch(function () {
-            if (myToken === queueToken && fallbackText) {
-              speakFallbackTTS(fallbackText);
-            }
+            if (myToken !== queueToken) return;
+            clearTimers();
+            if (fallbackText) speakFallbackTTS(fallbackText, finishQueue);
+            else finishQueue();
           });
         }
       } catch (e) {
-        if (fallbackText) speakFallbackTTS(fallbackText);
+        clearTimers();
+        if (fallbackText) speakFallbackTTS(fallbackText, finishQueue);
+        else finishQueue();
       }
     }
 
     playNext();
   }
 
-  function speakNumber(n) {
+  function speakNumber(n, onComplete) {
     var num = parseInt(n, 10);
     if (!isNaN(num) && num >= 0 && num <= 100) {
-      playClipQueue(['num_' + num], String(num));
+      playClipQueue(['num_' + num], String(num), onComplete);
     } else {
-      speakFallbackTTS(String(n));
+      speakFallbackTTS(String(n), onComplete);
     }
   }
 
-  function speakProblem(p, itemId, itemName) {
-    if (!p) return;
+  function speakProblem(p, itemId, itemName, onComplete) {
+    if (!p) { if (onComplete) onComplete(); return; }
     if (p.kind === 'addsub') {
       var fallback = global.MathEngine ? global.MathEngine.spokenProblem(p, itemName) : '';
       var keys = [];
       if (p.op === '+') {
-        keys = ['num_' + p.a, 'item_' + itemId, 'op_cong_them', 'num_' + p.b, 'op_bang_may'];
+        // Đọc đầy đủ tự nhiên: "5 quả chuối cộng 1 quả chuối bằng mấy quả chuối?"
+        keys = ['num_' + p.a, 'item_' + itemId, 'op_cong', 'num_' + p.b, 'item_' + itemId, 'op_bang_may', 'item_' + itemId];
       } else {
-        keys = ['op_co', 'num_' + p.a, 'item_' + itemId, 'op_bot_di', 'num_' + p.b, 'op_con_lai_may'];
+        // Đọc đầy đủ tự nhiên: "Có 5 quả chuối, bớt đi 1 quả chuối, còn lại mấy quả chuối?"
+        keys = ['op_co', 'num_' + p.a, 'item_' + itemId, 'op_bot_di', 'num_' + p.b, 'item_' + itemId, 'op_con_lai_may', 'item_' + itemId];
       }
-      playClipQueue(keys, fallback);
+      playClipQueue(keys, fallback, onComplete);
       return;
     }
 
     if (p.audioKeys && p.audioKeys.length) {
-      playClipQueue(p.audioKeys, p.spokenText || '');
+      playClipQueue(p.audioKeys, p.spokenText || '', onComplete);
     } else if (p.audioKey) {
-      playClipQueue([p.audioKey], p.spokenText || '');
+      playClipQueue([p.audioKey], p.spokenText || '', onComplete);
     } else if (p.spokenText) {
-      speakFallbackTTS(p.spokenText);
+      speakFallbackTTS(p.spokenText, onComplete);
+    } else if (onComplete) {
+      onComplete();
     }
   }
 
-  function speakPraise() {
+  function speakPraise(onComplete) {
     var persona = pickActivePersona();
     var arr = persona === 'sau' ? PRAISE_SAU : PRAISE_DUC;
     var idx = Math.floor(Math.random() * arr.length);
-    playClipQueue(['praise_' + persona + '_' + idx], arr[idx]);
+    playClipQueue(['praise_' + persona + '_' + idx], arr[idx], onComplete);
     return arr[idx];
   }
 
-  function speakEncourage() {
+  function speakEncourage(onComplete) {
     var persona = pickActivePersona();
     var arr = persona === 'sau' ? ENC_SAU : ENC_DUC;
     var idx = Math.floor(Math.random() * arr.length);
-    playClipQueue(['enc_' + persona + '_' + idx], arr[idx]);
+    playClipQueue(['enc_' + persona + '_' + idx], arr[idx], onComplete);
     return arr[idx];
   }
 
@@ -339,7 +386,7 @@
     haptic: haptic,
     stopSpeak: stopSpeak,
     speak: speakFallbackTTS,
-    playClip: function (key, fallback) { playClipQueue([key], fallback); },
+    playClip: function (key, fallback, cb) { playClipQueue([key], fallback, cb); },
     speakNumber: speakNumber,
     speakProblem: speakProblem,
     speakPraise: speakPraise,
