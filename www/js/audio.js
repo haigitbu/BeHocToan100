@@ -343,6 +343,14 @@
       playClipQueue(keys, fallback, onComplete);
       return;
     }
+    if (p.kind === 'word_problem') {
+      var fbW = global.MathEngine ? global.MathEngine.spokenProblem(p, itemName) : '';
+      var wKeys = p.op === '+'
+        ? ['op_co', 'num_' + p.a, 'item_' + itemId, 'wp_add_mid', 'num_' + p.b, 'item_' + itemId, 'wp_add_end', 'item_' + itemId]
+        : ['op_co', 'num_' + p.a, 'item_' + itemId, 'wp_sub_mid', 'num_' + p.b, 'item_' + itemId, 'wp_sub_end', 'item_' + itemId];
+      playClipQueue(wKeys, fbW, onComplete);
+      return;
+    }
     if (p.audioKeys && p.audioKeys.length) playClipQueue(p.audioKeys, p.spokenText || '', onComplete);
     else if (p.audioKey) playClipQueue([p.audioKey], p.spokenText || '', onComplete);
     else if (p.spokenText) speakFallbackTTS(p.spokenText, onComplete);

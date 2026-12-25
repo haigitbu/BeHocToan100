@@ -218,6 +218,26 @@
         '</div>'
     },
 
+    les_word: {
+      id: 'les_word',
+      title: '🎬 Toán có lời văn ngắn (1 phép tính)',
+      audioKey: 'les_word',
+      caption: 'Nghe kỹ câu chuyện: có từ THÊM → phép Cộng (+), có từ BỚT ĐI → phép Trừ (−)!',
+      html:
+        '<div class="les-split">' +
+        '  <div class="les-box les-box-green">' +
+        '    <div class="les-tag tag-green">📖 Thêm vào → Phép Cộng (+)</div>' +
+        '    <div class="les-anim-row"><span class="les-fruit">🦁🦁</span><span class="les-sym sym-add">+</span><span class="les-fruit anim-slide-l">🦁</span></div>' +
+        '    <div class="les-eq-mini">2 + 1 = 3</div>' +
+        '  </div>' +
+        '  <div class="les-box les-box-pink">' +
+        '    <div class="les-tag tag-pink">📖 Bớt đi → Phép Trừ (−)</div>' +
+        '    <div class="les-anim-row"><span class="les-fruit">🍓🍓🍓</span><span class="les-fruit les-crossed anim-fade-cut">🍓</span></div>' +
+        '    <div class="les-eq-mini">4 − 1 = 3</div>' +
+        '  </div>' +
+        '</div>'
+    },
+
     les_pattern: {
       id: 'les_pattern',
       title: '🎬 Quy luật lặp lại (AB / ABB / ABC)',
@@ -243,6 +263,7 @@
   function getLessonForLevel(levelId) {
     if (!levelId || levelId === 'daily' || levelId === 'review') return null;
     if (levelId.indexOf('add_') === 0) return LESSONS.les_addsub;
+    if (levelId === 'word_1') return LESSONS.les_word;
     if (levelId.indexOf('cmp_') === 0) return LESSONS.les_compare;
     if (levelId === 'pv_1' || levelId === 'pv_2') return LESSONS.les_placevalue;
     if (levelId === 'pv_3') return LESSONS.les_bond;
@@ -258,13 +279,14 @@
   function getLessonForProblemKind(kind) {
     if (!kind) return null;
     if (kind === 'addsub') return LESSONS.les_addsub;
+    if (kind === 'word_problem') return LESSONS.les_word;
     if (kind.indexOf('compare') === 0 || kind === 'find_extreme' || kind === 'sort_asc') return LESSONS.les_compare;
     if (kind === 'pv_read' || kind === 'pv_compose' || kind === 'pv_build') return LESSONS.les_placevalue;
     if (kind === 'number_bond' || kind === 'missing_num') return LESSONS.les_bond;
     if (kind === 'sequence' || kind === 'ordinal_tap' || kind === 'ordinal_ask') return LESSONS.les_sequence;
     if (kind === 'trace') return LESSONS.les_trace;
-    if (kind === 'shape_id' || kind === 'shape_count') return LESSONS.les_shapes;
-    if (kind === 'clock' || kind === 'days_week') return LESSONS.les_clock;
+    if (kind === 'shape_id' || kind === 'shape_count' || kind === 'shape_compose') return LESSONS.les_shapes;
+    if (kind === 'clock' || kind === 'days_week' || kind === 'calendar_card') return LESSONS.les_clock;
     if (kind.indexOf('position') === 0 || kind.indexOf('meas') === 0) return LESSONS.les_space_meas;
     if (kind === 'pattern' || kind === 'odd_one') return LESSONS.les_pattern;
     return null;

@@ -7,6 +7,7 @@
   'use strict';
 
   var STORAGE_KEY = 'BeHocToan100_Save_v2';
+  var CURRICULUM_KEY = 'BeHocToan100_Curriculum_v1';
   var QUESTIONS_PER_ROUND = 10;
 
   var defaultSave = {
@@ -35,6 +36,8 @@
 
   var state = {
     save: loadSave(),
+    curriculumConfig: loadCurriculumConfig(),
+    customModulesOpen: false,
     currentScreen: 'home',
     levelId: 'add_1',
     carryMode: 'no-carry',
@@ -91,6 +94,38 @@
     } catch (e) {
       return cloneObj(defaultSave);
     }
+  }
+
+  function loadCurriculumConfig() {
+    try {
+      var raw = window.localStorage.getItem(CURRICULUM_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        var def = MathEngine.defaultCurriculumConfig();
+        if (parsed && parsed.modules) {
+          for (var k in def.modules) {
+            if (Object.prototype.hasOwnProperty.call(parsed.modules, k)) def.modules[k] = !!parsed.modules[k];
+          }
+          def.preset = MathEngine.detectPreset(def.modules);
+          return def;
+        }
+      }
+    } catch (e) {}
+    // Di trú từ cờ age5Mode cũ nếu người dùng từng bật trước đó
+    try {
+      var oldRaw = window.localStorage.getItem(STORAGE_KEY);
+      if (oldRaw && JSON.parse(oldRaw).age5Mode) {
+        return {
+          preset: 'age5',
+          modules: cloneObj(MathEngine.CURRICULUM_PRESETS.age5.modules)
+        };
+      }
+    } catch (e) {}
+    return MathEngine.defaultCurriculumConfig();
+  }
+
+  function persistCurriculumConfig() {
+    try { window.localStorage.setItem(CURRICULUM_KEY, JSON.stringify(state.curriculumConfig)); } catch (e) {}
   }
 
   function persistSave() {
@@ -276,7 +311,7 @@
 
   function renderLevelsGrid() {
     var grid = $('levels-grid');
-    var list = MathEngine.getLevelsByZone(state.save.activeZone, state.save.age5Mode);
+    var list = MathEngine.getLevelsByZone(state.save.activeZone, state.curriculumConfig);
     grid.classList.toggle('cols-2', list.length === 2);
 
     var html = '';
@@ -316,7 +351,9 @@
       dailyBadge.classList.remove('done-today');
     }
 
-    $('daily-age5-tag').classList.toggle('hidden', !state.save.age5Mode);
+    var routeTag = $('daily-route-tag');
+    var pKey = state.curriculumConfig.preset;
+    routeTag.textContent = pKey === 'custom' ? '🎛️ Tùy chỉnh' : MathEngine.CURRICULUM_PRESETS[pKey].label;
 
     var opBtns = $('op-mode-selector').querySelectorAll('.seg-btn');
     for (var i = 0; i < opBtns.length; i++) opBtns[i].classList.toggle('active', opBtns[i].getAttribute('data-op') === state.save.opMode);
@@ -407,9 +444,9 @@
     } else if (lv.allowCarryToggle) {
       modeBtn.classList.remove('hidden');
       modeBtn.textContent = carryModeLabel(state.carryMode);
-    } else if (lv.id === 'geo_2' && !state.save.age5Mode) {
+    } else if (lv.id === 'geo_2' && (state.curriculumConfig.modules.halfClockSkip || state.curriculumConfig.modules.calendarDays)) {
       modeBtn.classList.remove('hidden');
-      modeBtn.textContent = state.clockMode === 'half_days' ? '🕒 Giờ rưỡi & Thứ' : '🕒 Giờ đúng';
+      modeBtn.textContent = state.clockMode === 'half_days' ? '🕒 Giờ rưỡi & Lịch' : '🕒 Giờ đúng';
     } else {
       modeBtn.classList.add('hidden');
     }
@@ -462,18 +499,21 @@
     var prevKey = state.problem ? state.problem.key : '';
     var targetLvId = state.levelId;
 
-    // Sổ tay ôn sai hoặc lồng 1–2 câu ôn sai vào Bài học hôm nay (câu 4 & câu 8)
+    // Sổ tay ôn sai hoặc lồng 1–2 câu ôn sai vào Bài học hôm nay (lọc bỏ câu thuộc chuyên đề đang tắt!)
+    var eligibleMistakes = state.save.mistakeNotebook.filter(function (m) {
+      return MathEngine.isLevelEnabled(MathEngine.getLevel(m.levelId), state.curriculumConfig);
+    });
     if (state.levelId === 'review' && state.reviewQueue[state.roundIndex]) {
       targetLvId = state.reviewQueue[state.roundIndex].levelId || 'add_1';
-    } else if (state.levelId === 'daily' && state.save.mistakeNotebook.length > 0 && (state.roundIndex === 3 || (state.roundIndex === 7 && state.save.mistakeNotebook.length >= 2))) {
+    } else if (state.levelId === 'daily' && eligibleMistakes.length > 0 && (state.roundIndex === 3 || (state.roundIndex === 7 && eligibleMistakes.length >= 2))) {
       var mIdx = state.roundIndex === 3 ? 0 : 1;
-      targetLvId = state.save.mistakeNotebook[mIdx].levelId || 'add_1';
+      targetLvId = eligibleMistakes[mIdx].levelId || 'add_1';
     }
 
     state.problem = MathEngine.generateProblem({
       levelId: targetLvId,
       roundIndex: state.roundIndex,
-      age5Mode: state.save.age5Mode,
+      curriculumConfig: state.curriculumConfig,
       opMode: state.save.opMode,
       carryMode: state.carryMode,
       clockMode: state.clockMode,
@@ -515,6 +555,7 @@
     $('keypad-area').classList.add('hidden');
 
     if (p.kind === 'addsub') renderAddSubProblem(p, theme, item, who);
+    else if (p.kind === 'word_problem') renderWordProblem(p, theme, item, who);
     else if (p.kind === 'compare_pic' || p.kind === 'compare_num' || p.kind === 'compare_expr') renderCompareProblem(p, theme, item, who);
     else if (p.kind === 'find_extreme') renderFindExtremeProblem(p, who);
     else if (p.kind === 'sort_asc') renderSortAscProblem(p, who);
@@ -526,9 +567,12 @@
     else if (p.kind === 'ordinal_tap' || p.kind === 'ordinal_ask') renderOrdinalProblem(p, who);
     else if (p.kind === 'trace') renderTraceProblem(p, who);
     else if (p.kind === 'shape_id' || p.kind === 'shape_count') renderShapeProblem(p, who);
+    else if (p.kind === 'shape_compose') renderShapeComposeProblem(p, who);
     else if (p.kind === 'clock') renderClockProblem(p, who);
+    else if (p.kind === 'calendar_card') renderCalendarCardProblem(p, who);
     else if (p.kind === 'days_week') renderDaysWeekProblem(p, who);
     else if (p.kind === 'position_lr' || p.kind === 'position_ud') renderPositionProblem(p, who);
+    else if (p.kind === 'meas_ruler_cm') renderRulerCmProblem(p, who);
     else if (p.kind === 'meas_balance' || p.kind === 'meas_length' || p.kind === 'meas_height' || p.kind === 'meas_units') renderMeasureProblem(p, who);
     else if (p.kind === 'pattern') renderPatternProblem(p, who);
     else if (p.kind === 'odd_one') renderOddOneProblem(p, who);
@@ -869,6 +913,88 @@
     renderChoiceButtons(p.choices, true);
   }
 
+  // ---------- 4 DẠNG BÀI LỚP 1 GDPT 2018 (LỜI VĂN, GHÉP HÌNH, TỜ LỊCH, THƯỚC CM) ----------
+  function renderWordProblem(p, theme, item, who) {
+    var story = MathEngine.spokenProblem(p, item.name);
+    $('equation-display').innerHTML = '<div class="eq-prompt-title">📖 Toán có lời văn (nghe kể chuyện &amp; tìm kết quả)</div>';
+    $('mascot-speech').textContent = who + ' nghe kỹ xem thêm vào (+) hay bớt đi (−) nhé!';
+
+    var visual = p.op === '+'
+      ? ('<div style="display:flex;align-items:center;justify-content:center;gap:14px;width:100%;flex:1;min-height:0;">' +
+         '  <div class="visual-group group-a"><div class="group-caption"><span class="caption-pill pill-blue-tag">' + p.a + '</span> ' + item.name + '</div>' + renderQuantityMarkup(p.a, 0, false, theme, item) + '</div>' +
+         '  <div class="visual-op-divider">+</div>' +
+         '  <div class="visual-group group-b"><div class="group-caption">Thêm <span class="caption-pill pill-orange-tag">' + p.b + '</span> ' + item.name + '</div>' + renderQuantityMarkup(p.b, 0, false, theme, item) + '</div>' +
+         '</div>')
+      : ('<div class="visual-group group-sub" style="width:100%;flex:1;"><div class="group-caption">Có <span class="caption-pill pill-blue-tag">' + p.a + '</span> ' + item.name + ', chia bớt đi <span class="caption-pill pill-pink-tag">' + p.b + '</span></div>' + renderSubtractionMarkup(p.a, p.b, false, theme, item) + '</div>');
+
+    $('visual-board').innerHTML =
+      '<div class="word-story-stage">' +
+      '  <div class="word-story-text">💬 ' + story + '</div>' +
+      visual +
+      '  <div id="word-eq-reveal" class="word-eq-reveal hidden">Phép tính: ' + p.eqFull + '</div>' +
+      '</div>';
+    renderChoiceButtons(p.choices, false);
+  }
+
+  function renderShapeComposeProblem(p, who) {
+    $('equation-display').innerHTML = '<div class="eq-prompt-title">🧩 Ghép 2 hình này lại sẽ tạo thành hình nào?</div>';
+    $('mascot-speech').textContent = who + ' tưởng tượng 2 hình đặt sát vào nhau rồi chạm hình đúng nhé!';
+    var cards = '<div class="shape-pick-grid">';
+    for (var i = 0; i < p.choices.length; i++) {
+      cards += '<button type="button" class="shape-pick-card" data-choice="' + p.choices[i].id + '">' + p.choices[i].svg + '</button>';
+    }
+    $('visual-board').innerHTML =
+      '<div class="compose-stage">' +
+      '  <div class="compose-prompt-box">' + p.puzzle.pieceSvg + '<strong style="font-size:20px;color:#78350F;">= ?</strong></div>' +
+      cards + '</div></div>';
+  }
+
+  function renderCalendarCardProblem(p, who) {
+    $('equation-display').innerHTML = '<div class="eq-prompt-title">📅 ' + p.promptText + '</div>';
+    $('mascot-speech').textContent = p.askMode === 'read' ? (who + ' nhìn số to ở giữa tờ lịch nhé!') : (who + ' xem tờ lịch hôm nay là ngày ' + p.dayNum + ' nhé!');
+    $('visual-board').innerHTML =
+      '<div class="calendar-stage">' +
+      '  <div class="calendar-card-ui">' +
+      '    <div class="cal-top-bar">THÁNG ' + p.month + '</div>' +
+      '    <div class="cal-dow">' + p.dowName + '</div>' +
+      '    <div class="cal-day-big">' + p.dayNum + '</div>' +
+      '  </div>' +
+      '</div>';
+    renderChoiceButtons(p.choices, false);
+  }
+
+  function renderRulerCmProblem(p, who) {
+    $('equation-display').innerHTML = '<div class="eq-prompt-title">📏 Đo thước kẻ: ' + p.objName.charAt(0).toUpperCase() + p.objName.slice(1) + ' dài mấy cm?</div>';
+    $('mascot-speech').textContent = who + ' nhìn vạch 0 màu đỏ rồi xem đầu bên phải chạm số mấy nhé!';
+
+    var W = 740, padL = 48, unitW = 64, yRuler = 112;
+    var objW = p.cmLen * unitW;
+    var ticks = '';
+    for (var cm = 0; cm <= 10; cm++) {
+      var x = padL + cm * unitW;
+      var isZero = cm === 0;
+      ticks += '<line x1="' + x + '" y1="' + yRuler + '" x2="' + x + '" y2="' + (yRuler + 32) + '" stroke="' + (isZero ? '#E11D48' : '#1E293B') + '" stroke-width="' + (isZero ? 5 : 3) + '"/>';
+      if (cm < 10) {
+        ticks += '<line x1="' + (x + unitW / 2) + '" y1="' + yRuler + '" x2="' + (x + unitW / 2) + '" y2="' + (yRuler + 18) + '" stroke="#64748B" stroke-width="2"/>';
+      }
+      ticks += '<text x="' + x + '" y="' + (yRuler + 58) + '" text-anchor="middle" font-size="' + (isZero ? 24 : 21) + '" font-weight="900" fill="' + (isZero ? '#E11D48' : '#1E293B') + '">' + cm + '</text>';
+    }
+    var endX = padL + objW;
+    var svg =
+      '<svg viewBox="0 0 ' + W + ' 195" class="ruler-svg">' +
+      '  <rect x="' + padL + '" y="42" width="' + Math.max(24, objW - 22) + '" height="48" rx="10" fill="' + p.objColor + '" stroke="#1E293B" stroke-width="3"/>' +
+      '  <polygon points="' + (endX - 24) + ',42 ' + endX + ',66 ' + (endX - 24) + ',90" fill="#FDE68A" stroke="#1E293B" stroke-width="3" stroke-linejoin="round"/>' +
+      '  <line x1="' + padL + '" y1="32" x2="' + padL + '" y2="' + yRuler + '" stroke="#E11D48" stroke-width="3" stroke-dasharray="6,4"/>' +
+      '  <line x1="' + endX + '" y1="66" x2="' + endX + '" y2="' + yRuler + '" stroke="#2563EB" stroke-width="3" stroke-dasharray="6,4"/>' +
+      '  <rect x="' + (padL - 22) + '" y="' + yRuler + '" width="' + (10 * unitW + 44) + '" height="70" rx="12" fill="#FEF3C7" stroke="#D97706" stroke-width="4"/>' +
+      ticks +
+      '  <text x="' + (padL + 10 * unitW + 10) + '" y="' + (yRuler + 26) + '" font-size="15" font-weight="900" fill="#B45309">cm</text>' +
+      '</svg>';
+
+    $('visual-board').innerHTML = '<div class="ruler-stage">' + svg + '</div>';
+    renderChoiceButtons(p.choices, true);
+  }
+
   function renderDaysWeekProblem(p, who) {
     $('equation-display').innerHTML = '<div class="eq-prompt-title">📅 Hôm qua • Hôm nay • Ngày mai</div>';
     $('mascot-speech').textContent = who + ' nhớ thứ tự các ngày trong tuần từ Thứ Hai đến Chủ Nhật nhé!';
@@ -1095,6 +1221,8 @@
       $('seq-missing-car').classList.add('solved');
     } else if ($('pattern-missing-box')) {
       $('pattern-missing-box').innerHTML = MathThemes.getItem(p.answer).svg;
+    } else if ($('word-eq-reveal')) {
+      $('word-eq-reveal').classList.remove('hidden');
     }
 
     // Nếu đang ôn tập sổ tay sai và trả lời đúng ngay lần đầu → gỡ khỏi sổ tay sai!
@@ -1475,10 +1603,32 @@
     var eyBtns = $('eye-timer-selector').querySelectorAll('.seg-btn');
     for (var e = 0; e < eyBtns.length; e++) eyBtns[e].classList.toggle('active', parseInt(eyBtns[e].getAttribute('data-eye'), 10) === (s.eyeLimitMin || 0));
 
-    // Tab 3: Chế độ 5 tuổi
-    var ageBtn = $('btn-toggle-age5');
-    ageBtn.classList.toggle('is-on', !!s.age5Mode);
-    ageBtn.textContent = s.age5Mode ? '✓ Đang BẬT (Chỉ hiện bài 5 tuổi)' : 'Đang TẮT (Mở hết đến lớp 1)';
+    // Tab 3: Lộ trình 3 mức + 7 công tắc chuyên đề Lớp 1
+    var presetBtns = $('curriculum-preset-selector').querySelectorAll('.seg-btn');
+    for (var pr = 0; pr < presetBtns.length; pr++) {
+      presetBtns[pr].classList.toggle('active', presetBtns[pr].getAttribute('data-preset') === state.curriculumConfig.preset);
+    }
+    var pNotes = {
+      age5: '🐣 Chế độ Tiền tiểu học (5 tuổi): Ẩn sạch các bài Lớp 1 để bé chỉ chơi những dạng chuẩn 5 tuổi.',
+      grade1: '🎒 Chuẩn Lớp 1 (Bộ GD&ĐT GDPT 2018): Mở trọn bộ Cộng trừ 100 không nhớ, Thước cm, Tờ lịch, Khối hộp chữ nhật, Toán lời văn, Giờ rưỡi & Đếm cách.',
+      advanced: '🚀 Nâng cao (Mở hết): Bao gồm toàn bộ Chuẩn Lớp 1 + Cộng trừ 100 có nhớ (chạm đầu Lớp 2).',
+      custom: '🎛️ Lộ trình tùy chỉnh riêng: Bố mẹ đang tự chọn bật/tắt lẻ từng chuyên đề Lớp 1 bên dưới.'
+    };
+    $('curriculum-preset-note').textContent = pNotes[state.curriculumConfig.preset] || pNotes.advanced;
+
+    $('custom-modules-panel').classList.toggle('hidden', !state.customModulesOpen);
+    $('custom-modules-arrow').textContent = state.customModulesOpen ? '▴' : '▾';
+    var mHtml = '';
+    for (var mi = 0; mi < MathEngine.CURRICULUM_MODULES.length; mi++) {
+      var mod = MathEngine.CURRICULUM_MODULES[mi];
+      var isOn = !!state.curriculumConfig.modules[mod.key];
+      mHtml +=
+        '<button type="button" class="mod-toggle-row' + (isOn ? ' is-on' : '') + '" data-mod-key="' + mod.key + '">' +
+        '  <span>' + mod.label + '</span>' +
+        '  <span class="mod-pill">' + (isOn ? 'Bật' : 'Ẩn') + '</span>' +
+        '</button>';
+    }
+    $('custom-modules-panel').innerHTML = mHtml;
 
     switchParentTab(state.activeParentTab);
     openModal('modal-stats');
@@ -1645,11 +1795,43 @@
       if (state.save.eyeLimitMin === 0) $('eye-timer-pill').classList.add('hidden');
     });
 
-    $('btn-toggle-age5').addEventListener('click', function () {
+    $('curriculum-preset-selector').addEventListener('click', function (e) {
+      var btn = e.target.closest('.seg-btn');
+      if (!btn) return;
       MathAudio.playClick();
-      state.save.age5Mode = !state.save.age5Mode;
-      if (state.save.age5Mode) state.clockMode = 'exact';
-      persistSave(); openStatsModal(); renderLevelsGrid(); syncHomeUI();
+      var pKey = btn.getAttribute('data-preset');
+      if (MathEngine.CURRICULUM_PRESETS[pKey]) {
+        state.curriculumConfig = {
+          preset: pKey,
+          modules: cloneObj(MathEngine.CURRICULUM_PRESETS[pKey].modules)
+        };
+        if (!state.curriculumConfig.modules.halfClockSkip && !state.curriculumConfig.modules.calendarDays) {
+          state.clockMode = 'exact';
+        }
+        persistCurriculumConfig();
+        openStatsModal();
+        renderLevelsGrid();
+        syncHomeUI();
+      }
+    });
+
+    $('btn-toggle-custom-modules').addEventListener('click', function () {
+      MathAudio.playClick();
+      state.customModulesOpen = !state.customModulesOpen;
+      openStatsModal();
+    });
+
+    $('custom-modules-panel').addEventListener('click', function (e) {
+      var row = e.target.closest('[data-mod-key]');
+      if (!row) return;
+      MathAudio.playClick();
+      var mk = row.getAttribute('data-mod-key');
+      state.curriculumConfig.modules[mk] = !state.curriculumConfig.modules[mk];
+      state.curriculumConfig.preset = MathEngine.detectPreset(state.curriculumConfig.modules);
+      persistCurriculumConfig();
+      openStatsModal();
+      renderLevelsGrid();
+      syncHomeUI();
     });
 
     $('btn-reset-lessons').addEventListener('click', function () {

@@ -67,7 +67,7 @@
               <div class="daily-title-row">
                 <span class="daily-title" id="daily-title-text">Bài học hôm nay của bé</span>
                 <span id="daily-status-badge" class="daily-badge">10 câu vui nhộn</span>
-                <span id="daily-age5-tag" class="daily-badge age5-pill hidden">🎒 Chế độ 5 tuổi</span>
+                <span id="daily-route-tag" class="daily-badge age5-pill">🚀 Nâng cao</span>
               </div>
               <div class="daily-desc" id="daily-desc-text">Trộn đều cả 6 khu: Cộng trừ • So sánh • Chục &amp; Tách • Tàu &amp; Viết • Hình &amp; Giờ • Tư duy</div>
             </div>
@@ -372,21 +372,29 @@
           </div>
         </div>
 
-        <!-- TAB 3: LỌC ĐỘ KHÓ THEO TUỔI & DỮ LIỆU -->
+        <!-- TAB 3: LỘ TRÌNH 3 MỨC & TÙY CHỈNH 7 CHUYÊN ĐỀ LỚP 1 -->
         <div id="ptab-filter" class="ptab-pane hidden">
           <div class="parent-settings-box">
             <div class="parent-setting-row">
-              <div>
-                <div class="parent-setting-label">🎒 Chế độ Tiền tiểu học (5 tuổi)</div>
-                <div class="setting-note">Tự động ẩn bớt các bài nâng cao Lớp 1 (Cộng trừ 50–100 có nhớ, Đếm cách 100, Giờ rưỡi) để bé không bấm nhầm bài quá khó. Sau này gạt tắt để mở lại toàn bộ!</div>
+              <span class="parent-setting-label">🎯 Chọn lộ trình học (1 chạm):</span>
+              <div class="segmented" id="curriculum-preset-selector">
+                <button type="button" class="seg-btn" data-preset="age5">🐣 Tiền tiểu học (5 tuổi)</button>
+                <button type="button" class="seg-btn" data-preset="grade1">🎒 Chuẩn Lớp 1 (Bộ GD&amp;ĐT)</button>
+                <button type="button" class="seg-btn active" data-preset="advanced">🚀 Nâng cao (Mở hết)</button>
               </div>
-              <button id="btn-toggle-age5" type="button" class="toggle-switch-btn">Đang tắt (Mở hết)</button>
             </div>
+            <div class="setting-note" id="curriculum-preset-note">Mở toàn bộ bài học từ Tiền tiểu học đến hết Lớp 1 và cộng trừ 100 có nhớ. Chuyên đề nào tắt sẽ ẩn gọn hoàn toàn, không mất sao hay hình dán.</div>
+
+            <button id="btn-toggle-custom-modules" type="button" class="accordion-toggle-btn">
+              <span>🎛️ Tùy chỉnh từng chuyên đề Lớp 1</span>
+              <span id="custom-modules-arrow">▾</span>
+            </button>
+            <div id="custom-modules-panel" class="module-switch-grid hidden"></div>
 
             <div class="parent-setting-row" style="padding-top:8px;border-top:2px dashed #E2E8F0;">
               <div>
                 <div class="parent-setting-label">🎬 Bài hướng dẫn minh họa đầu bài</div>
-                <div class="setting-note">Mỗi dạng bài chỉ tự hiện hướng dẫn 1 lần đầu. Nếu bố mẹ vừa mở thử xong, bấm nút bên phải để bật lại cho bé xem từ đầu (không mất sao hay hình dán).</div>
+                <div class="setting-note">Mỗi dạng bài chỉ tự hiện hướng dẫn 1 lần đầu. Bấm nút bên phải để bật lại cho bé xem từ đầu (không mất sao hay hình dán).</div>
               </div>
               <button id="btn-reset-lessons" type="button" class="mini-cta cta-gold" style="padding:10px 14px;font-size:14px;">🔄 Bật lại hướng dẫn</button>
             </div>

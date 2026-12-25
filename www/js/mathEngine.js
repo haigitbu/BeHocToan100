@@ -10,6 +10,65 @@
 (function (global) {
   'use strict';
 
+  var CURRICULUM_MODULES = [
+    { key: 'add100NoCarry', label: 'Cộng trừ 50–100 (Không nhớ)' },
+    { key: 'add100Carry', label: 'Cộng trừ 100 (Có nhớ — Nâng cao)' },
+    { key: 'rulerCm', label: 'Đo thước thẳng xăng-ti-mét (cm)' },
+    { key: 'calendarDays', label: 'Xem tờ lịch & 7 ngày trong tuần' },
+    { key: 'boxCompose', label: 'Khối hộp chữ nhật & Ghép hình' },
+    { key: 'wordProblems', label: 'Toán có lời văn ngắn (1 phép tính)' },
+    { key: 'halfClockSkip', label: 'Đồng hồ giờ rưỡi & Đếm cách 2•5•10' }
+  ];
+
+  var CURRICULUM_PRESETS = {
+    age5: {
+      label: '🐣 5 tuổi',
+      modules: { add100NoCarry: false, add100Carry: false, rulerCm: false, calendarDays: false, boxCompose: false, wordProblems: false, halfClockSkip: false }
+    },
+    grade1: {
+      label: '🎒 Chuẩn Lớp 1',
+      modules: { add100NoCarry: true, add100Carry: false, rulerCm: true, calendarDays: true, boxCompose: true, wordProblems: true, halfClockSkip: true }
+    },
+    advanced: {
+      label: '🚀 Nâng cao',
+      modules: { add100NoCarry: true, add100Carry: true, rulerCm: true, calendarDays: true, boxCompose: true, wordProblems: true, halfClockSkip: true }
+    }
+  };
+
+  function defaultCurriculumConfig() {
+    return {
+      preset: 'advanced',
+      modules: JSON.parse(JSON.stringify(CURRICULUM_PRESETS.advanced.modules))
+    };
+  }
+
+  function detectPreset(modules) {
+    var keys = ['age5', 'grade1', 'advanced'];
+    for (var i = 0; i < keys.length; i++) {
+      var p = CURRICULUM_PRESETS[keys[i]].modules;
+      var same = true;
+      for (var m = 0; m < CURRICULUM_MODULES.length; m++) {
+        var mk = CURRICULUM_MODULES[m].key;
+        if (!!modules[mk] !== !!p[mk]) { same = false; break; }
+      }
+      if (same) return keys[i];
+    }
+    return 'custom';
+  }
+
+  function isLevelEnabled(lv, cfg) {
+    if (!lv || !cfg || !cfg.modules) return true;
+    var mods = cfg.modules;
+    if (lv.requireModule) return !!mods[lv.requireModule];
+    if (lv.requireAny) {
+      for (var i = 0; i < lv.requireAny.length; i++) {
+        if (mods[lv.requireAny[i]]) return true;
+      }
+      return false;
+    }
+    return true;
+  }
+
   var ZONES = [
     { id: 'addsub', title: 'Cộng Trừ', icon: '➕', color: '#2ECC71' },
     { id: 'compare', title: 'So sánh', icon: '🐊', color: '#FF793F' },
@@ -40,39 +99,45 @@
       color: '#9B59B6', shadow: '#7D3C98', desc: 'Gom nhóm Chục & Đơn vị thông minh'
     },
     {
-      id: 'add_4', zone: 'addsub', numId: 4, grade1Only: true,
+      id: 'add_4', zone: 'addsub', numId: 4, requireModule: 'add100NoCarry',
       title: 'Cấp 4: Chinh phục 100', subtitle: 'Phạm vi 100 • Không nhớ', badge: 'Không nhớ',
       max: 100, defaultCarry: 'no-carry', allowCarryToggle: false,
       color: '#F39C12', shadow: '#CA6F1E', desc: 'Cộng trừ số 2 chữ số không nhớ'
     },
     {
-      id: 'add_5', zone: 'addsub', numId: 5, grade1Only: true,
+      id: 'add_5', zone: 'addsub', numId: 5, requireModule: 'add100Carry',
       title: 'Cấp 5: Siêu nhân 100', subtitle: 'Phạm vi 100 • Có nhớ', badge: 'Có nhớ',
       max: 100, defaultCarry: 'carry', allowCarryToggle: false,
       color: '#FF5E7E', shadow: '#C93B58', desc: 'Cộng trừ có nhớ với gợi ý hàng chục'
     },
     {
-      id: 'add_6', zone: 'addsub', numId: 6, grade1Only: true,
+      id: 'add_6', zone: 'addsub', numId: 6, requireModule: 'add100Carry',
       title: 'Cấp 6: Trạng nguyên 100', subtitle: 'Tổng hợp 0 – 100', badge: 'Tổng hợp',
       max: 100, defaultCarry: 'both', allowCarryToggle: true,
       color: '#00B8D9', shadow: '#00839B', desc: 'Kết hợp tất cả phép cộng trừ thú vị'
     },
+    {
+      id: 'word_1', zone: 'addsub', requireModule: 'wordProblems',
+      title: '📖 Toán có lời văn', subtitle: 'Câu chuyện tranh 1 phép tính', badge: 'Lớp 1',
+      max: 20, defaultCarry: 'both', allowCarryToggle: false,
+      color: '#16A085', shadow: '#0E6655', desc: 'Nghe kể chuyện tranh 2 cảnh & tập viết phép tính'
+    },
 
     // ===== KHU 2: SO SÁNH & SẮP XẾP =====
     {
-      id: 'cmp_1', zone: 'compare', grade1Only: false,
+      id: 'cmp_1', zone: 'compare',
       title: 'Cá sấu so sánh hình', subtitle: 'So sánh số lượng 1 – 10', badge: '>  <  =',
       max: 10, color: '#FF793F', shadow: '#CD6133',
       desc: 'Miệng cá sấu luôn há ăn bên nhiều hơn!'
     },
     {
-      id: 'cmp_2', zone: 'compare', grade1Only: false,
+      id: 'cmp_2', zone: 'compare',
       title: 'So sánh số đến 100', subtitle: 'So hàng Chục & Đơn vị', badge: '10 – 100',
       max: 100, color: '#F39C12', shadow: '#B9770E',
       desc: 'So sánh số 2 chữ số kèm khay 10 trực quan'
     },
     {
-      id: 'cmp_3', zone: 'compare', grade1Only: true,
+      id: 'cmp_3', zone: 'compare', requireAny: ['add100NoCarry', 'add100Carry'],
       title: 'Lớn nhất • Bé nhất • Xếp số', subtitle: 'Bóng bay số & So sánh phép tính', badge: 'Tư duy',
       max: 100, color: '#E74C3C', shadow: '#B03A2E',
       desc: 'Tìm số lớn nhất, bé nhất, xếp thứ tự & so phép tính'
@@ -80,73 +145,73 @@
 
     // ===== KHU 3: CHỤC – ĐƠN VỊ & TÁCH GỘP =====
     {
-      id: 'pv_1', zone: 'placevalue', grade1Only: false,
+      id: 'pv_1', zone: 'placevalue',
       title: 'Đọc Chục & Đơn vị', subtitle: 'Cấu tạo số 11 – 99', badge: 'Chục • Lẻ',
       max: 99, color: '#8E44AD', shadow: '#6C3483',
       desc: 'Nhìn khay 10 đoán số và ghép chục – đơn vị'
     },
     {
-      id: 'pv_2', zone: 'placevalue', grade1Only: false,
+      id: 'pv_2', zone: 'placevalue',
       title: 'Bé tự tay xếp số', subtitle: 'Bấm +10 và +1 tạo số đúng', badge: 'Tương tác',
       max: 99, color: '#16A085', shadow: '#117864',
       desc: 'Tự bấm thêm khay 10 và hình lẻ để xếp đúng số!'
     },
     {
-      id: 'pv_3', zone: 'placevalue', grade1Only: false,
+      id: 'pv_3', zone: 'placevalue',
       title: 'Ngôi nhà Tách – Gộp & Số ẩn', subtitle: 'Tách gộp 5–20 & 5 + ? = 8', badge: 'Tách gộp',
       max: 20, color: '#E67E22', shadow: '#BA4A00',
       desc: 'Ngôi nhà số và tìm số còn thiếu trong phép tính'
     },
 
-    // ===== KHU 4: ĐOÀN TÀU DÃY SỐ, SỐ THỨ TỰ & TẬP VIẾT (3 THẺ CÂN ĐỐI) =====
+    // ===== KHU 4: ĐOÀN TÀU DÃY SỐ, SỐ THỨ TỰ & TẬP VIẾT =====
     {
-      id: 'seq_1', zone: 'sequence', grade1Only: false,
+      id: 'seq_1', zone: 'sequence',
       title: 'Đoàn tàu Dãy số & Thứ tự', subtitle: 'Đếm xuôi/ngược & Toa thứ mấy', badge: '1 – 30',
       max: 30, color: '#2980B9', shadow: '#1F618D',
       desc: 'Điền toa còn thiếu và phân biệt số thứ tự (thứ 1–5)'
     },
     {
-      id: 'seq_2', zone: 'sequence', grade1Only: true,
+      id: 'seq_2', zone: 'sequence', requireModule: 'halfClockSkip',
       title: 'Đoàn tàu Đếm cách', subtitle: 'Đếm cách 2, cách 5, cách 10', badge: '2 • 5 • 10',
       max: 100, color: '#0097A7', shadow: '#006064',
       desc: 'Khám phá quy luật dãy số cực thông minh đến 100'
     },
     {
-      id: 'trace_09', zone: 'sequence', grade1Only: false,
+      id: 'trace_09', zone: 'sequence',
       title: '✍️ Tập viết số 0 – 9', subtitle: 'Tô nét cảm ứng chuẩn lớp 1', badge: 'Viết số',
       max: 9, color: '#FF6B6B', shadow: '#C0392B',
       desc: 'Có chấm sáng chạy mẫu, mũi tên & nét 1 → nét 2'
     },
 
-    // ===== KHU 5: HÌNH KHỐI & ĐỒNG HỒ – THỜI GIAN =====
+    // ===== KHU 5: HÌNH KHỐI & ĐỒNG HỒ – LỊCH =====
     {
-      id: 'geo_1', zone: 'geometry', grade1Only: false,
-      title: 'Thế giới Hình khối', subtitle: 'Nhận biết & đếm hình 2D, 3D', badge: 'Hình học',
+      id: 'geo_1', zone: 'geometry',
+      title: 'Thế giới Hình khối', subtitle: 'Nhận biết, đếm & ghép hình', badge: 'Hình học',
       max: 10, color: '#E84393', shadow: '#B33771',
-      desc: 'Tròn, vuông, tam giác, chữ nhật, ngôi sao, lập phương, cầu'
+      desc: 'Hình 2D, khối cầu, lập phương, hộp chữ nhật & ghép hình'
     },
     {
-      id: 'geo_2', zone: 'geometry', grade1Only: false,
-      title: 'Đồng hồ & Thời gian', subtitle: 'Giờ đúng • Giờ rưỡi • Các thứ', badge: 'Thời gian',
+      id: 'geo_2', zone: 'geometry',
+      title: 'Đồng hồ & Tờ lịch', subtitle: 'Xem giờ • Tờ lịch • 7 ngày tuần', badge: 'Thời gian',
       max: 12, color: '#6C5CE7', shadow: '#4834D4',
-      desc: 'Xem giờ trên đồng hồ & Hôm qua – Hôm nay – Ngày mai'
+      desc: 'Xem giờ trên đồng hồ, tờ lịch & Hôm qua – Hôm nay – Ngày mai'
     },
 
-    // ===== KHU 6: TƯ DUY & ĐO LƯỜNG (3 THẺ CÂN ĐỐI) =====
+    // ===== KHU 6: TƯ DUY & ĐO LƯỜNG =====
     {
-      id: 'log_1', zone: 'logic', grade1Only: false,
+      id: 'log_1', zone: 'logic',
       title: 'Vị trí Không gian', subtitle: 'Trên – Dưới • Trái – Phải • Giữa', badge: 'Không gian',
       max: 10, color: '#00A896', shadow: '#028090',
       desc: 'Định hướng vị trí cùng 36 nhân vật đáng yêu'
     },
     {
-      id: 'log_2', zone: 'logic', grade1Only: false,
-      title: 'Đo lường & Cân bập bênh', subtitle: 'Nặng/Nhẹ • Dài/Ngắn • Đo ô gạch', badge: 'Đo lường',
+      id: 'log_2', zone: 'logic',
+      title: 'Đo lường & Thước kẻ', subtitle: 'Cân nặng • Dài/Ngắn • Ô gạch & cm', badge: 'Đo lường',
       max: 10, color: '#F39C12', shadow: '#B9770E',
-      desc: 'Cân bập bênh nghiêng bên nặng và đo độ dài bằng ô vuông'
+      desc: 'Cân bập bênh, đo ô gạch và đo thước thẳng xăng-ti-mét'
     },
     {
-      id: 'log_3', zone: 'logic', grade1Only: false,
+      id: 'log_3', zone: 'logic',
       title: 'Quy luật & Tìm khác loại', subtitle: 'Chuỗi AB / ABB / ABC & Phân loại', badge: 'Logic',
       max: 10, color: '#9B59B6', shadow: '#7D3C98',
       desc: 'Rèn tư duy quy luật và tìm hình khác nhóm'
@@ -172,7 +237,8 @@
     { id: 'rect', name: 'Hình chữ nhật', color: '#F39C12', svg: '<svg viewBox="0 0 140 120" class="shape-svg"><rect x="10" y="26" width="120" height="68" rx="8" fill="#F39C12" stroke="#B9770E" stroke-width="5"/><rect x="22" y="36" width="32" height="10" rx="5" fill="#FFF" opacity="0.35"/></svg>' },
     { id: 'star', name: 'Hình ngôi sao', color: '#FFC312', svg: '<svg viewBox="0 0 120 120" class="shape-svg"><polygon points="60,10 74,43 110,46 82,70 91,106 60,87 29,106 38,70 10,46 46,43" fill="#FFC312" stroke="#D68910" stroke-width="5" stroke-linejoin="round"/></svg>' },
     { id: 'heart', name: 'Hình trái tim', color: '#FF5E7E', svg: '<svg viewBox="0 0 120 120" class="shape-svg"><path d="M60 102 C20 74 12 46 28 28 C40 15 54 22 60 34 C66 22 80 15 92 28 C108 46 100 74 60 102 Z" fill="#FF5E7E" stroke="#C0392B" stroke-width="5" stroke-linejoin="round"/></svg>' },
-    { id: 'cube', name: 'Khối lập phương', color: '#9B59B6', svg: '<svg viewBox="0 0 120 120" class="shape-svg"><polygon points="60,12 104,34 60,56 16,34" fill="#BB8FCE" stroke="#6C3483" stroke-width="4" stroke-linejoin="round"/><polygon points="16,34 60,56 60,106 16,84" fill="#8E44AD" stroke="#6C3483" stroke-width="4" stroke-linejoin="round"/><polygon points="104,34 60,56 60,106 104,84" fill="#A569BD" stroke="#6C3483" stroke-width="4" stroke-linejoin="round"/></svg>' },
+    { id: 'cube', name: 'Khối lập phương', color: '#9B59B6', svg: '<svg viewBox="0 0 120 120" class="shape-svg"><polygon points="60,14 102,36 60,58 18,36" fill="#C39BD3" stroke="#6C3483" stroke-width="4" stroke-linejoin="round"/><polygon points="18,36 60,58 60,104 18,82" fill="#8E44AD" stroke="#6C3483" stroke-width="4" stroke-linejoin="round"/><polygon points="102,36 60,58 60,104 102,82" fill="#A569BD" stroke="#6C3483" stroke-width="4" stroke-linejoin="round"/></svg>' },
+    { id: 'box3d', name: 'Khối hộp chữ nhật', color: '#E67E22', grade1Module: 'boxCompose', svg: '<svg viewBox="0 0 160 120" class="shape-svg"><polygon points="36,24 146,24 124,48 14,48" fill="#FAD7A0" stroke="#A04000" stroke-width="4" stroke-linejoin="round"/><polygon points="14,48 124,48 124,96 14,96" fill="#E67E22" stroke="#A04000" stroke-width="4" stroke-linejoin="round"/><polygon points="124,48 146,24 146,72 124,96" fill="#CA6F1E" stroke="#A04000" stroke-width="4" stroke-linejoin="round"/></svg>' },
     { id: 'sphere', name: 'Khối cầu', color: '#00B8D9', svg: '<svg viewBox="0 0 120 120" class="shape-svg"><defs><radialGradient id="spGrad" cx="35%" cy="32%" r="65%"><stop offset="0%" stop-color="#A3F7FF"/><stop offset="45%" stop-color="#00B8D9"/><stop offset="100%" stop-color="#00607A"/></radialGradient></defs><circle cx="60" cy="60" r="46" fill="url(#spGrad)" stroke="#00607A" stroke-width="4"/><ellipse cx="60" cy="60" rx="45" ry="14" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-dasharray="5,5" opacity="0.65"/></svg>' }
   ];
 
@@ -198,11 +264,10 @@
     return LEVELS[0];
   }
 
-  function getLevelsByZone(zoneId, age5Mode) {
+  function getLevelsByZone(zoneId, curriculumCfg) {
     var out = [];
     for (var i = 0; i < LEVELS.length; i++) {
-      if (LEVELS[i].zone === zoneId) {
-        if (age5Mode && LEVELS[i].grade1Only) continue;
+      if (LEVELS[i].zone === zoneId && isLevelEnabled(LEVELS[i], curriculumCfg)) {
         out.push(LEVELS[i]);
       }
     }
@@ -571,12 +636,68 @@
     };
   }
 
-  // ==================== 5. HÌNH KHỐI & ĐỒNG HỒ – THỜI GIAN ====================
-  function generateGeometry(levelId, clockMode) {
+  // ==================== TOÁN CÓ LỜI VĂN NGẮN (1 PHÉP TÍNH — CHUẨN LỚP 1) ====================
+  function generateWordProblem() {
+    var isAdd = Math.random() < 0.55;
+    var a, b, answer;
+    if (isAdd) {
+      a = randInt(2, 9);
+      b = randInt(1, Math.min(8, 15 - a));
+      answer = a + b;
+    } else {
+      a = randInt(4, 12);
+      b = randInt(1, a - 1);
+      answer = a - b;
+    }
+    var op = isAdd ? '+' : '-';
+    var eqFull = a + ' ' + (isAdd ? '+' : '−') + ' ' + b + ' = ' + answer;
+    return {
+      kind: 'word_problem', levelId: 'word_1',
+      a: a, b: b, op: op, answer: answer, eqFull: eqFull,
+      choices: generateChoices(answer, 18, 1),
+      key: 'word:' + a + op + b,
+      summaryText: 'Toán lời văn: ' + a + ' ' + (isAdd ? '+' : '−') + ' ' + b + ' = ?',
+      hintAudioKey: 'sys_hint_word',
+      hint: {
+        steps: [
+          isAdd ? 'Câu chuyện có từ "THÊM" → dùng phép CỘNG (+).' : 'Câu chuyện có từ "BỚT ĐI" → dùng phép TRỪ (−).',
+          'Phép tính chuẩn Lớp 1: ' + a + ' ' + (isAdd ? '+' : '−') + ' ' + b + ' = ?'
+        ]
+      }
+    };
+  }
+
+  // ==================== 5. HÌNH KHỐI (HỘP CHỮ NHẬT & GHÉP HÌNH) & ĐỒNG HỒ – TỜ LỊCH ====================
+  function generateGeometry(levelId, clockMode, mods) {
+    mods = mods || {};
+    var allowHalf = !!mods.halfClockSkip;
+    var allowCal = !!mods.calendarDays;
+    var allowBox = !!mods.boxCompose;
+
     if (levelId === 'geo_2') {
-      // Nếu bật chế độ mở rộng (half_days): trộn 40% Giờ đúng, 35% Giờ rưỡi, 25% Hôm qua – Hôm nay – Ngày mai
       var r = Math.random();
-      if (clockMode === 'half_days' && r > 0.75) {
+      // Tờ lịch & 7 ngày trong tuần (khi bật calendarDays)
+      if (allowCal && (clockMode === 'calendar' || (clockMode === 'half_days' && r > 0.62) || (clockMode === 'exact' && r > 0.72))) {
+        if (Math.random() < 0.55) {
+          var month = randInt(1, 12);
+          var dayNum = randInt(2, 27);
+          var dowIdx = randInt(0, 6);
+          var askMode = shuffle(['read', 'next', 'prev'])[0];
+          var ansCal = askMode === 'read' ? dayNum : (askMode === 'next' ? dayNum + 1 : dayNum - 1);
+          var qTextCal = askMode === 'read'
+            ? ('Tờ lịch bàn ghi ngày mấy?')
+            : ('Hôm nay ' + DAYS[dowIdx] + ' ngày ' + dayNum + '. Vậy ' + (askMode === 'next' ? 'NGÀY MAI' : 'HÔM QUA') + ' là ngày mấy?');
+          var aKeysCal = askMode === 'read'
+            ? ['q_cal_read']
+            : ['q_cal_next_pre', 'num_' + dayNum, askMode === 'next' ? 'q_cal_next_post' : 'q_cal_prev_post'];
+          return {
+            kind: 'calendar_card', levelId: levelId, month: month, dayNum: dayNum, dowName: DAYS[dowIdx],
+            askMode: askMode, promptText: qTextCal, answer: ansCal, choices: generateChoices(ansCal, 31, 1),
+            key: 'cal:' + dayNum + ':' + askMode, summaryText: 'Tờ lịch ngày ' + dayNum + ' (' + askMode + ')',
+            audioKeys: aKeysCal, spokenText: qTextCal, hintAudioKey: 'sys_hint_calendar',
+            hint: { steps: [askMode === 'read' ? 'Nhìn chữ số lớn nhất ở giữa tờ lịch nhé!' : ('Ngày ' + dayNum + (askMode === 'next' ? ' cộng thêm 1 ngày!' : ' bớt đi 1 ngày!'))] }
+          };
+        }
         var todayIdx = randInt(0, 6);
         var askTomorrow = Math.random() < 0.5;
         var ansIdx = askTomorrow ? (todayIdx + 1) % 7 : (todayIdx + 6) % 7;
@@ -593,13 +714,12 @@
           promptText: qText, answer: ansDay, choices: optsD,
           key: 'days:' + todayIdx + ':' + (askTomorrow ? 'next' : 'prev'), summaryText: qText,
           audioKeys: ['q_hom_nay_la', 'day_' + todayIdx, askTomorrow ? 'q_ngay_mai_la' : 'q_hom_qua_la'],
-          spokenText: qText,
-          hintAudioKey: 'sys_hint_days',
-          hint: { steps: ['Thứ tự tuần: Thứ Hai → Thứ Ba → Thứ Tư → Thứ Năm → Thứ Sáu → Thứ Bảy → Chủ Nhật.', askTomorrow ? ('Ngày mai là ngày đứng ngay SAU ' + DAYS[todayIdx] + '.') : ('Hôm qua là ngày đứng ngay TRƯỚC ' + DAYS[todayIdx] + '.')] }
+          spokenText: qText, hintAudioKey: 'sys_hint_days',
+          hint: { steps: ['Thứ tự tuần: Thứ Hai → Thứ Ba → Thứ Tư → Thứ Năm → Thứ Sáu → Thứ Bảy → Chủ Nhật.', askTomorrow ? ('Ngày mai đứng ngay SAU ' + DAYS[todayIdx] + '.') : ('Hôm qua đứng ngay TRƯỚC ' + DAYS[todayIdx] + '.')] }
         };
       }
 
-      var isHalf = (clockMode === 'half_days' && r > 0.40);
+      var isHalf = allowHalf && ((clockMode === 'half_days' && r > 0.35) || (r > 0.58));
       var hour = randInt(1, 12);
       var period = (hour >= 6 && hour <= 10) ? '☀️ Buổi sáng'
         : (hour === 11 || hour === 12) ? '🌤️ Buổi trưa'
@@ -607,25 +727,47 @@
 
       var rawChoices = generateChoices(hour, 12, 1);
       var suffix = isHalf ? ' giờ rưỡi' : ' giờ';
-      var choiceObjs = rawChoices.map(function (h) { return { value: h, label: h + suffix }; });
       return {
         kind: 'clock', levelId: levelId, hour: hour, isHalf: isHalf, period: period,
-        answer: hour, choices: choiceObjs,
+        answer: hour, choices: rawChoices.map(function (h) { return { value: h, label: h + suffix }; }),
         key: 'clock:' + hour + (isHalf ? ':30' : ':00'), summaryText: 'Đồng hồ ' + hour + suffix,
         audioKey: isHalf ? 'q_clock_half' : 'q_clock',
         spokenText: isHalf ? 'Kim dài chỉ số sáu là giờ rưỡi! Con nhìn kim ngắn màu đỏ xem mấy giờ rưỡi nhé!' : 'Con nhìn kim ngắn màu đỏ xem đồng hồ đang chỉ mấy giờ nhé!',
         hintAudioKey: 'sys_hint_clock',
-        hint: {
-          steps: isHalf
-            ? ['Kim dài màu xanh chỉ xuống số 6 là "giờ rưỡi" (30 phút).', 'Kim ngắn màu đỏ vừa đi qua số ' + hour + ' một chút → ' + hour + ' giờ rưỡi!']
-            : ['Kim dài màu xanh chỉ thẳng số 12 (giờ đúng).', 'Kim ngắn màu đỏ chỉ vào số ' + hour + '!']
-        }
+        hint: { steps: isHalf ? ['Kim dài màu xanh chỉ số 6 = giờ rưỡi.', 'Kim ngắn màu đỏ vừa đi qua số ' + hour + '!'] : ['Kim dài chỉ số 12 (giờ đúng), kim đỏ chỉ số ' + hour + '!'] }
       };
     }
 
+    // geo_1: Nếu bật boxCompose, 25% Ghép hình (2 tam giác -> vuông, 2 vuông -> chữ nhật)
+    if (allowBox && Math.random() < 0.28) {
+      var puzzles = [
+        {
+          id: '2tri_sq', pieceName: '2 Hình tam giác vuông', targetId: 'square',
+          pieceSvg: '<svg viewBox="0 0 180 90" class="compose-svg"><polygon points="10,80 10,10 80,80" fill="#2ECC71" stroke="#1E8449" stroke-width="4" stroke-linejoin="round"/><text x="90" y="54" text-anchor="middle" font-size="28" font-weight="900" fill="#64748B">+</text><polygon points="170,10 170,80 100,10" fill="#2ECC71" stroke="#1E8449" stroke-width="4" stroke-linejoin="round"/></svg>',
+          hintStep: 'Hai hình tam giác úp khít đường chéo vào nhau tạo thành Hình vuông 4 cạnh bằng nhau!'
+        },
+        {
+          id: '2sq_rect', pieceName: '2 Hình vuông ghép liền', targetId: 'rect',
+          pieceSvg: '<svg viewBox="0 0 180 90" class="compose-svg"><rect x="10" y="15" width="62" height="62" rx="6" fill="#3498DB" stroke="#1F618D" stroke-width="4"/><text x="90" y="54" text-anchor="middle" font-size="28" font-weight="900" fill="#64748B">+</text><rect x="108" y="15" width="62" height="62" rx="6" fill="#3498DB" stroke="#1F618D" stroke-width="4"/></svg>',
+          hintStep: 'Hai hình vuông đặt sát cạnh nhau kéo dài ra thành Hình chữ nhật!'
+        }
+      ];
+      var pz = puzzles[randInt(0, puzzles.length - 1)];
+      var targetSh = SHAPES.filter(function (s) { return s.id === pz.targetId; })[0];
+      var distP = shuffle(SHAPES.filter(function (s) { return s.id !== pz.targetId && !s.grade1Module; })).slice(0, 3);
+      return {
+        kind: 'shape_compose', levelId: levelId, puzzle: pz, targetShape: targetSh,
+        choices: shuffle([targetSh].concat(distP)), answer: targetSh.id,
+        key: 'comp:' + pz.id, summaryText: 'Ghép hình tạo ' + targetSh.name,
+        audioKey: 'q_shape_compose', spokenText: 'Khi ghép hai hình này lại với nhau sẽ tạo thành hình nào? Con chạm vào hình đúng nhé!',
+        hintAudioKey: 'sys_hint_shape', hint: { steps: [pz.hintStep] }
+      };
+    }
+
+    var availableShapes = SHAPES.filter(function (s) { return !s.grade1Module || allowBox; });
     if (Math.random() < 0.65) {
-      var targetShape = SHAPES[randInt(0, SHAPES.length - 1)];
-      var distractors = shuffle(SHAPES.filter(function (s) { return s.id !== targetShape.id; })).slice(0, 3);
+      var targetShape = availableShapes[randInt(0, availableShapes.length - 1)];
+      var distractors = shuffle(availableShapes.filter(function (s) { return s.id !== targetShape.id; })).slice(0, 3);
       var opts = shuffle([targetShape].concat(distractors));
       return {
         kind: 'shape_id', levelId: levelId, shape: targetShape, answer: targetShape.id, choices: opts,
@@ -633,7 +775,7 @@
         audioKeys: ['q_shape_find', 'shape_' + targetShape.id],
         spokenText: 'Con hãy chạm vào ' + targetShape.name + ' nhé!',
         hintAudioKey: 'sys_hint_shape',
-        hint: { steps: ['Bấm nút 🔊 Đọc đề để nghe lại tên hình cần tìm!', 'Quan sát số cạnh, góc nhọn hay đường cong tròn của 4 hình rồi chạm vào đúng ' + targetShape.name + ' nhé!'] }
+        hint: { steps: ['Bấm nút 🔊 Đọc đề để nghe lại tên hình cần tìm!', 'Quan sát số cạnh, hình khối 3D rồi chạm vào đúng ' + targetShape.name + ' nhé!'] }
       };
     }
     var basicShapes = SHAPES.slice(0, 6);
@@ -660,7 +802,8 @@
     return shuffle(keys).slice(0, n);
   }
 
-  function generateLogic(levelId) {
+  function generateLogic(levelId, mods) {
+    mods = mods || {};
     // log_1: Vị trí Không gian (Trái – Phải – Ở giữa – Trên – Dưới)
     if (levelId === 'log_1') {
       var mode = shuffle(['left', 'right', 'mid', 'top', 'bottom'])[0];
@@ -690,9 +833,28 @@
       };
     }
 
-    // log_2: Đo lường & Cân bập bênh (Nặng/Nhẹ, Dài/Ngắn, Cao/Thấp, Đo độ dài bằng ô gạch)
+    // log_2: Đo lường & Cân bập bênh (+ Thước thẳng xăng-ti-mét cm khi bật rulerCm)
     if (levelId === 'log_2') {
-      var mType = shuffle(['balance', 'length', 'height', 'units'])[0];
+      var mPool = mods.rulerCm ? ['balance', 'length', 'height', 'units', 'ruler_cm', 'ruler_cm'] : ['balance', 'length', 'height', 'units'];
+      var mType = shuffle(mPool)[0];
+      if (mType === 'ruler_cm') {
+        var cmLen = randInt(2, 9);
+        var rObjs = [
+          { name: 'chiếc bút chì', color: '#F39C12' },
+          { name: 'thỏi sáp màu', color: '#3B82F6' },
+          { name: 'thanh kẹo dâu', color: '#FF5E7E' },
+          { name: 'chiếc lược nhỏ', color: '#10B981' }
+        ];
+        var rObj = rObjs[randInt(0, rObjs.length - 1)];
+        var cmChoices = generateChoices(cmLen, 10, 1).map(function (v) { return { value: v, label: v + ' cm' }; });
+        return {
+          kind: 'meas_ruler_cm', levelId: levelId, cmLen: cmLen, objName: rObj.name, objColor: rObj.color,
+          answer: cmLen, choices: cmChoices, key: 'cm:' + cmLen, summaryText: 'Đo thước ' + cmLen + ' cm',
+          audioKey: 'q_ruler_cm', spokenText: 'Con hãy nhìn chiếc thước kẻ từ vạch số không màu đỏ, xem ' + rObj.name + ' dài bao nhiêu xăng-ti-mét nhé!',
+          hintAudioKey: 'sys_hint_ruler',
+          hint: { steps: ['Đầu bên trái đặt sát đúng vạch số 0 màu đỏ.', 'Đầu bên phải chạm thẳng vào vạch số ' + cmLen + ' → dài ' + cmLen + ' cm!'] }
+        };
+      }
       if (mType === 'balance') {
         var askHeavy = Math.random() < 0.5;
         var heavySide = Math.random() < 0.5 ? 'left' : 'right';
@@ -799,46 +961,64 @@
     };
   }
 
-  // ==================== BÀI HỌC HÔM NAY (TRỘN ĐỦ 6 KHU) ====================
-  var DAILY_PLAN_ALL = ['add_1', 'cmp_1', 'pv_1', 'log_1', 'add_2', 'pv_3', 'seq_1', 'log_2', 'geo_1', 'log_3'];
-  var DAILY_PLAN_AGE5 = ['add_1', 'cmp_1', 'log_1', 'pv_3', 'seq_1', 'log_2', 'geo_1', 'geo_2', 'log_3', 'add_2'];
+  // ==================== BÀI HỌC HÔM NAY (ĐỒNG BỘ 100% VỚI CURRICULUM CONFIG) ====================
+  function buildDailyPlan(cfg) {
+    var mods = (cfg && cfg.modules) ? cfg.modules : defaultCurriculumConfig().modules;
+    var plan = ['add_1', 'cmp_1', 'log_1', 'pv_1', 'seq_1', 'log_2', 'geo_1', 'geo_2', 'log_3', 'add_2'];
+    if (mods.wordProblems) plan[3] = 'word_1';
+    if (mods.add100NoCarry) plan[9] = 'add_3';
+    if (mods.halfClockSkip) plan[4] = Math.random() < 0.5 ? 'seq_1' : 'seq_2';
+    return plan;
+  }
 
   function generateProblem(options) {
     var levelId = options.levelId || 'add_1';
     var roundIndex = options.roundIndex || 0;
-    var age5Mode = !!options.age5Mode;
+    var cfg = options.curriculumConfig || defaultCurriculumConfig();
+    var mods = cfg.modules || {};
 
     if (levelId === 'daily') {
-      var plan = age5Mode ? DAILY_PLAN_AGE5 : DAILY_PLAN_ALL;
+      var plan = buildDailyPlan(cfg);
       var stepId = plan[roundIndex % plan.length];
       return generateProblem({
         levelId: stepId,
         roundIndex: roundIndex,
-        age5Mode: age5Mode,
+        curriculumConfig: cfg,
         opMode: options.opMode || 'mixed',
         carryMode: getLevel(stepId).defaultCarry || 'no-carry',
-        clockMode: age5Mode ? 'exact' : (options.clockMode || 'exact'),
+        clockMode: (mods.halfClockSkip || mods.calendarDays) ? 'half_days' : 'exact',
         prevKey: options.prevKey || ''
       });
     }
+
+    if (levelId === 'word_1') return generateWordProblem();
 
     var lv = getLevel(levelId);
     if (lv.zone === 'addsub') return generateAddSub(lv, options.opMode || 'mixed', options.carryMode || lv.defaultCarry, options.prevKey || '');
     if (lv.zone === 'compare') return generateCompare(lv.id);
     if (lv.zone === 'placevalue') return generatePlaceValue(lv.id);
     if (lv.zone === 'sequence') return generateSequenceOrTrace(lv.id, roundIndex);
-    if (lv.zone === 'geometry') return generateGeometry(lv.id, age5Mode ? 'exact' : (options.clockMode || 'exact'));
-    if (lv.zone === 'logic') return generateLogic(lv.id);
+    if (lv.zone === 'geometry') return generateGeometry(lv.id, options.clockMode || 'exact', mods);
+    if (lv.zone === 'logic') return generateLogic(lv.id, mods);
     return generateAddSub(LEVELS[0], 'mixed', 'no-carry', '');
   }
 
   function spokenProblem(p, itemName) {
+    if (p.kind === 'word_problem') {
+      if (p.op === '+') return 'Có ' + p.a + ' ' + itemName + ' đang ở đây, thêm ' + p.b + ' ' + itemName + ' nữa. Hỏi có tất cả mấy ' + itemName + '?';
+      return 'Có ' + p.a + ' ' + itemName + ', bé chia bớt đi ' + p.b + ' ' + itemName + '. Hỏi còn lại mấy ' + itemName + '?';
+    }
     if (p.kind !== 'addsub') return p.spokenText || '';
     if (p.op === '+') return p.a + ' ' + itemName + ' cộng ' + p.b + ' ' + itemName + ' bằng mấy ' + itemName + '?';
     return 'Có ' + p.a + ' ' + itemName + ', bớt đi ' + p.b + ' ' + itemName + ', còn lại mấy ' + itemName + '?';
   }
 
   global.MathEngine = {
+    CURRICULUM_MODULES: CURRICULUM_MODULES,
+    CURRICULUM_PRESETS: CURRICULUM_PRESETS,
+    defaultCurriculumConfig: defaultCurriculumConfig,
+    detectPreset: detectPreset,
+    isLevelEnabled: isLevelEnabled,
     ZONES: ZONES,
     LEVELS: LEVELS,
     SHAPES: SHAPES,
