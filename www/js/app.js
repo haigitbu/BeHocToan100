@@ -1,7 +1,7 @@
 /**
- * app.js v2 — Ứng dụng Bé Sâu (Trọng Đức) Học Toán 100
- * Hỗ trợ đầy đủ 5 Phân khu + Bài học hôm nay, cá nhân hóa tên bé (Sâu / Trọng Đức),
- * gợi ý thông minh sau 2 lần sai, khóa Góc Phụ Huynh, pháo hoa & Bộ sưu tập 18 hình dán.
+ * app.js v2.2 — Bé Sâu (Trọng Đức) Học Toán 100
+ * Trang chủ 3 tầng gọn gàng • 6 Phân khu • Tập viết số 0–9 • Khung 10 • Trục số nhảy bước
+ * Góc Phụ Huynh 3 tab • Bộ lọc 5 tuổi • Sổ tay ôn sai • Hẹn giờ bảo vệ mắt thông minh
  */
 (function () {
   'use strict';
@@ -13,16 +13,19 @@
     stars: 0,
     totalSolved: 0,
     totalCorrectFirstTry: 0,
-    zoneSolved: { addsub: 0, compare: 0, placevalue: 0, sequence: 0, geometry: 0 },
+    zoneSolved: { addsub: 0, compare: 0, placevalue: 0, sequence: 0, geometry: 0, logic: 0 },
     levelCompleted: {},
     unlockedStickers: [],
+    mistakeNotebook: [], // [{ key, levelId, summaryText, wrongCount }]
     dailyCompletedDate: '',
     themeId: 'random',
     activeZone: 'addsub',
     opMode: 'mixed',
     inputMode: 'choices',
-    nameMode: 'mixed', // 'mixed' | 'sau' | 'duc'
+    nameMode: 'mixed',
     speechRate: 1.0,
+    eyeLimitMin: 0, // 0 = tắt, 10, 15, 20 phút
+    age5Mode: false,
     soundEnabled: true,
     voiceEnabled: true
   };
@@ -32,9 +35,14 @@
     currentScreen: 'home',
     levelId: 'add_1',
     carryMode: 'no-carry',
+    add1View: 'icons',     // 'icons' | 'tenframe'
+    add2View: 'icons',     // 'icons' | 'numline'
+    clockMode: 'exact',    // 'exact' | 'half_days'
     activeThemeId: 'animals',
     activeItemId: 'lion',
     roundIndex: 0,
+    roundTotal: QUESTIONS_PER_ROUND,
+    reviewQueue: [],
     streak: 0,
     problem: null,
     solvedCurrent: false,
@@ -45,8 +53,14 @@
     buildOnes: 0,
     sortPicked: [],
     autoCountTimer: null,
+    autoCountCancel: null,
+    activeTracer: null,
     pendingSticker: null,
-    gateAnswer: 42
+    gateAnswer: 42,
+    gatePurpose: 'stats', // 'stats' | 'eye_unlock'
+    activeParentTab: 'progress',
+    eyeElapsedSec: 0,
+    eyeRestPending: false
   };
 
   function cloneObj(o) { return JSON.parse(JSON.stringify(o)); }
@@ -63,6 +77,7 @@
       if (!merged.levelCompleted) merged.levelCompleted = {};
       if (!merged.zoneSolved) merged.zoneSolved = cloneObj(defaultSave.zoneSolved);
       if (!Array.isArray(merged.unlockedStickers)) merged.unlockedStickers = [];
+      if (!Array.isArray(merged.mistakeNotebook)) merged.mistakeNotebook = [];
       return merged;
     } catch (e) {
       return cloneObj(defaultSave);
@@ -86,7 +101,7 @@
     return (state.roundIndex % 2 === 0) ? 'bé Sâu' : 'Trọng Đức';
   }
 
-  // ==================== KHỞI TẠO ====================
+  // ==================== KHỞI TẠO & HẸN GIỜ BẢO VỆ MẮT ====================
   function init() {
     MathAudio.setSoundEnabled(state.save.soundEnabled);
     MathAudio.setVoiceEnabled(state.save.voiceEnabled);
@@ -100,6 +115,50 @@
     applyThemeBackground(resolveThemeId());
     bindEvents();
     initConfettiResize();
+    startEyeCareLoop();
+  }
+
+  function startEyeCareLoop() {
+    setInterval(function () {
+      if (state.save.eyeLimitMin <= 0) {
+        $('eye-timer-pill').classList.add('hidden');
+        return;
+      }
+      // Tự tạm dừng khi khóa màn hình / thoát app trên iPad
+      if (document.hidden || !$('modal-eye-rest').classList.contains('hidden')) return;
+
+      state.eyeElapsedSec += 1;
+      var limitSec = state.save.eyeLimitMin * 60;
+      var remain = Math.max(0, limitSec - state.eyeElapsedSec);
+      var mm = Math.floor(remain / 60);
+      var ss = remain % 60;
+      $('eye-timer-val').textContent = mm + ':' + (ss < 10 ? '0' : '') + ss;
+      $('eye-timer-pill').classList.remove('hidden');
+
+      if (remain === 0 && !state.eyeRestPending) {
+        state.eyeRestPending = true;
+        // Nếu đang ở Trang chủ thì nhắc ngay; nếu đang chơi thì đợi làm xong câu hiện tại (hoặc hết vòng nếu câu 9-10)
+        if (state.currentScreen === 'home') {
+          showEyeRestScreen();
+        }
+      }
+    }, 1000);
+  }
+
+  function maybeTriggerEyeRest(isRoundFinished) {
+    if (!state.eyeRestPending || state.save.eyeLimitMin <= 0) return false;
+    // Nếu đang ở câu 9–10 của vòng, cho bé hoàn thành nốt vòng cho vui rồi mới nhắc nghỉ mắt
+    if (!isRoundFinished && state.roundIndex >= state.roundTotal - 2) return false;
+    showEyeRestScreen();
+    return true;
+  }
+
+  function showEyeRestScreen() {
+    state.eyeRestPending = false;
+    stopAutoCount();
+    destroyTracer();
+    openModal('modal-eye-rest');
+    MathAudio.speakEyeRest();
   }
 
   function resolveThemeId() {
@@ -123,7 +182,6 @@
       '<button type="button" class="theme-chip' + (state.save.themeId === 'random' ? ' active' : '') + '" data-theme="random">' +
       '  <div class="theme-chip-icon">🎲</div><span>Ngẫu nhiên</span>' +
       '</button>';
-
     for (var i = 0; i < MathThemes.THEMES.length; i++) {
       var t = MathThemes.THEMES[i];
       html +=
@@ -144,7 +202,7 @@
       var style = isAct ? ('background:' + z.color + '; box-shadow: 0 5px 0 rgba(0,0,0,0.18);') : '';
       html +=
         '<button type="button" class="zone-tab-btn' + (isAct ? ' active' : '') + '" data-zone="' + z.id + '" style="' + style + '">' +
-        '  <span>' + z.icon + '</span><span>' + z.title + '</span>' +
+        '  <span class="z-ico">' + z.icon + '</span><span>' + z.title + '</span>' +
         '</button>';
     }
     wrap.innerHTML = html;
@@ -153,7 +211,7 @@
 
   function renderLevelsGrid() {
     var grid = $('levels-grid');
-    var list = MathEngine.getLevelsByZone(state.save.activeZone);
+    var list = MathEngine.getLevelsByZone(state.save.activeZone, state.save.age5Mode);
     grid.classList.toggle('cols-2', list.length === 2);
 
     var html = '';
@@ -180,24 +238,24 @@
   function syncHomeUI() {
     $('home-star-total').textContent = state.save.stars;
     $('home-sticker-count').textContent = state.save.unlockedStickers.length + '/' + MathThemes.STICKERS.length;
+    $('home-theme-label').textContent = state.save.themeId === 'random' ? 'Ngẫu nhiên' : MathThemes.getThemeById(state.save.themeId).shortName;
 
     var dailyBadge = $('daily-status-badge');
     if (state.save.dailyCompletedDate === todayStamp()) {
       dailyBadge.textContent = '✓ Hôm nay Sâu đã xong!';
       dailyBadge.classList.add('done-today');
     } else {
-      dailyBadge.textContent = '10 câu trộn đều';
+      var mCount = state.save.mistakeNotebook.length;
+      dailyBadge.textContent = mCount > 0 ? ('10 câu + ôn ' + Math.min(2, mCount) + ' câu cũ') : '10 câu trộn đều';
       dailyBadge.classList.remove('done-today');
     }
 
+    $('daily-age5-tag').classList.toggle('hidden', !state.save.age5Mode);
+
     var opBtns = $('op-mode-selector').querySelectorAll('.seg-btn');
-    for (var i = 0; i < opBtns.length; i++) {
-      opBtns[i].classList.toggle('active', opBtns[i].getAttribute('data-op') === state.save.opMode);
-    }
+    for (var i = 0; i < opBtns.length; i++) opBtns[i].classList.toggle('active', opBtns[i].getAttribute('data-op') === state.save.opMode);
     var inBtns = $('input-mode-selector').querySelectorAll('.seg-btn');
-    for (var j = 0; j < inBtns.length; j++) {
-      inBtns[j].classList.toggle('active', inBtns[j].getAttribute('data-input') === state.save.inputMode);
-    }
+    for (var j = 0; j < inBtns.length; j++) inBtns[j].classList.toggle('active', inBtns[j].getAttribute('data-input') === state.save.inputMode);
 
     var vBtn = $('btn-toggle-voice-home');
     vBtn.classList.toggle('is-off', !state.save.voiceEnabled);
@@ -217,6 +275,14 @@
     state.carryMode = lv.defaultCarry || 'both';
     state.roundIndex = 0;
     state.streak = 0;
+    state.reviewQueue = [];
+
+    if (levelId === 'review') {
+      state.reviewQueue = state.save.mistakeNotebook.slice(0, 8);
+      state.roundTotal = Math.max(1, state.reviewQueue.length);
+    } else {
+      state.roundTotal = QUESTIONS_PER_ROUND;
+    }
 
     showScreen('game');
     updateGameHeaderMeta();
@@ -225,6 +291,7 @@
 
   function showScreen(name) {
     stopAutoCount();
+    destroyTracer();
     MathAudio.stopSpeak();
     state.currentScreen = name;
     $('screen-home').classList.toggle('screen-active', name === 'home');
@@ -236,18 +303,34 @@
     }
   }
 
+  function destroyTracer() {
+    if (state.activeTracer) {
+      state.activeTracer.destroy();
+      state.activeTracer = null;
+    }
+  }
+
   function updateGameHeaderMeta() {
     var lv = MathEngine.getLevel(state.levelId);
     $('game-level-badge').textContent = lv.title;
     $('game-stars').textContent = state.save.stars;
-    $('q-total').textContent = QUESTIONS_PER_ROUND;
+    $('q-total').textContent = state.roundTotal;
 
-    var carryBtn = $('btn-cycle-carry');
-    if (lv.allowCarryToggle) {
-      carryBtn.classList.remove('hidden');
-      carryBtn.textContent = carryModeLabel(state.carryMode);
+    var modeBtn = $('btn-cycle-mode');
+    if (lv.id === 'add_1') {
+      modeBtn.classList.remove('hidden');
+      modeBtn.textContent = state.add1View === 'tenframe' ? '🔲 Khung 10' : '🍎 Hình to';
+    } else if (lv.id === 'add_2') {
+      modeBtn.classList.remove('hidden');
+      modeBtn.textContent = state.add2View === 'numline' ? '📏 Trục số nhảy' : ('⚙️ ' + carryModeLabel(state.carryMode));
+    } else if (lv.allowCarryToggle) {
+      modeBtn.classList.remove('hidden');
+      modeBtn.textContent = carryModeLabel(state.carryMode);
+    } else if (lv.id === 'geo_2' && !state.save.age5Mode) {
+      modeBtn.classList.remove('hidden');
+      modeBtn.textContent = state.clockMode === 'half_days' ? '🕒 Giờ rưỡi & Thứ' : '🕒 Giờ đúng';
     } else {
-      carryBtn.classList.add('hidden');
+      modeBtn.classList.add('hidden');
     }
   }
 
@@ -260,14 +343,14 @@
   function renderProgressDots() {
     var wrap = $('progress-dots');
     var html = '';
-    for (var i = 0; i < QUESTIONS_PER_ROUND; i++) {
+    for (var i = 0; i < state.roundTotal; i++) {
       var cls = 'prog-dot';
       if (i < state.roundIndex) cls += ' done';
       else if (i === state.roundIndex) cls += ' current';
       html += '<span class="' + cls + '"></span>';
     }
     wrap.innerHTML = html;
-    $('q-current').textContent = Math.min(state.roundIndex + 1, QUESTIONS_PER_ROUND);
+    $('q-current').textContent = Math.min(state.roundIndex + 1, state.roundTotal);
 
     var sb = $('game-streak-badge');
     if (state.streak >= 2) {
@@ -281,6 +364,7 @@
   // ==================== SINH & HIỂN THỊ CÂU HỎI ====================
   function nextQuestion() {
     stopAutoCount();
+    destroyTracer();
     state.solvedCurrent = false;
     state.wrongCountOnCurrent = 0;
     state.typedValue = '';
@@ -295,11 +379,23 @@
     state.activeItemId = MathThemes.pickRandomItemForTheme(nextTheme, state.activeItemId);
 
     var prevKey = state.problem ? state.problem.key : '';
+    var targetLvId = state.levelId;
+
+    // Sổ tay ôn sai hoặc lồng 1–2 câu ôn sai vào Bài học hôm nay (câu 4 & câu 8)
+    if (state.levelId === 'review' && state.reviewQueue[state.roundIndex]) {
+      targetLvId = state.reviewQueue[state.roundIndex].levelId || 'add_1';
+    } else if (state.levelId === 'daily' && state.save.mistakeNotebook.length > 0 && (state.roundIndex === 3 || (state.roundIndex === 7 && state.save.mistakeNotebook.length >= 2))) {
+      var mIdx = state.roundIndex === 3 ? 0 : 1;
+      targetLvId = state.save.mistakeNotebook[mIdx].levelId || 'add_1';
+    }
+
     state.problem = MathEngine.generateProblem({
-      levelId: state.levelId,
+      levelId: targetLvId,
       roundIndex: state.roundIndex,
+      age5Mode: state.save.age5Mode,
       opMode: state.save.opMode,
       carryMode: state.carryMode,
+      clockMode: state.clockMode,
       prevKey: prevKey
     });
 
@@ -309,9 +405,13 @@
     var itemObj = MathThemes.getItem(state.activeItemId);
     setTimeout(function () {
       if (state.currentScreen === 'game' && !state.solvedCurrent) {
-        MathAudio.speakProblem(state.problem, state.activeItemId, itemObj.name);
+        if (state.problem.kind === 'trace') {
+          MathAudio.speakTracePrompt(state.problem.digit);
+        } else {
+          MathAudio.speakProblem(state.problem, state.activeItemId, itemObj.name);
+        }
       }
-    }, 280);
+    }, 260);
   }
 
   function renderCurrentProblem() {
@@ -320,41 +420,96 @@
     var theme = MathThemes.getThemeById(state.activeThemeId);
     var who = childShortName();
 
-    // Ẩn/hiện công cụ đếm tùy dạng bài
-    var showCountTools = (p.kind === 'addsub' || p.kind === 'pv_read' || p.kind === 'compare_pic' || p.kind === 'shape_count');
+    var showCountTools = (p.kind === 'addsub' && !(state.levelId === 'add_2' && state.add2View === 'numline')) || p.kind === 'pv_read' || p.kind === 'compare_pic' || p.kind === 'shape_count' || p.kind === 'meas_units';
     $('count-tools').classList.toggle('hidden', !showCountTools);
-    $('btn-auto-count').classList.toggle('hidden', p.kind === 'shape_count' || p.kind === 'compare_pic');
+    $('btn-auto-count').classList.toggle('hidden', p.kind === 'shape_count' || p.kind === 'compare_pic' || p.kind === 'meas_units');
 
-    // Reset các dock trả lời
     $('choices-grid').classList.add('hidden');
     $('compare-dock').classList.add('hidden');
     $('builder-dock').classList.add('hidden');
+    $('trace-dock').classList.add('hidden');
     $('keypad-area').classList.add('hidden');
 
-    if (p.kind === 'addsub') {
-      renderAddSubProblem(p, theme, item, who);
-    } else if (p.kind === 'compare_pic' || p.kind === 'compare_num' || p.kind === 'compare_expr') {
-      renderCompareProblem(p, theme, item, who);
-    } else if (p.kind === 'find_extreme') {
-      renderFindExtremeProblem(p, who);
-    } else if (p.kind === 'sort_asc') {
-      renderSortAscProblem(p, who);
-    } else if (p.kind === 'pv_read' || p.kind === 'pv_compose') {
-      renderPlaceValueReadOrCompose(p, theme, item, who);
-    } else if (p.kind === 'pv_build') {
-      renderPlaceValueBuilder(p, theme, item, who);
-    } else if (p.kind === 'number_bond') {
-      renderNumberBondProblem(p, item, who);
-    } else if (p.kind === 'sequence') {
-      renderSequenceProblem(p, who);
-    } else if (p.kind === 'shape_id' || p.kind === 'shape_count') {
-      renderShapeProblem(p, who);
-    } else if (p.kind === 'clock') {
-      renderClockProblem(p, who);
-    }
+    if (p.kind === 'addsub') renderAddSubProblem(p, theme, item, who);
+    else if (p.kind === 'compare_pic' || p.kind === 'compare_num' || p.kind === 'compare_expr') renderCompareProblem(p, theme, item, who);
+    else if (p.kind === 'find_extreme') renderFindExtremeProblem(p, who);
+    else if (p.kind === 'sort_asc') renderSortAscProblem(p, who);
+    else if (p.kind === 'pv_read' || p.kind === 'pv_compose') renderPlaceValueReadOrCompose(p, theme, item, who);
+    else if (p.kind === 'pv_build') renderPlaceValueBuilder(p, theme, item, who);
+    else if (p.kind === 'number_bond') renderNumberBondProblem(p, item, who);
+    else if (p.kind === 'missing_num') renderMissingNumProblem(p, who);
+    else if (p.kind === 'sequence') renderSequenceProblem(p, who);
+    else if (p.kind === 'ordinal_tap' || p.kind === 'ordinal_ask') renderOrdinalProblem(p, who);
+    else if (p.kind === 'trace') renderTraceProblem(p, who);
+    else if (p.kind === 'shape_id' || p.kind === 'shape_count') renderShapeProblem(p, who);
+    else if (p.kind === 'clock') renderClockProblem(p, who);
+    else if (p.kind === 'days_week') renderDaysWeekProblem(p, who);
+    else if (p.kind === 'position_lr' || p.kind === 'position_ud') renderPositionProblem(p, who);
+    else if (p.kind === 'meas_balance' || p.kind === 'meas_length' || p.kind === 'meas_height' || p.kind === 'meas_units') renderMeasureProblem(p, who);
+    else if (p.kind === 'pattern') renderPatternProblem(p, who);
+    else if (p.kind === 'odd_one') renderOddOneProblem(p, who);
   }
 
-  // ---------- 1. CỘNG & TRỪ ----------
+  // ---------- 1. CỘNG & TRỪ (HÌNH TO + KHUNG 10 + TRỤC SỐ NHẢY BƯỚC) ----------
+  function renderTenFrameMarkup(p, item) {
+    var cells = '';
+    for (var i = 0; i < 10; i++) {
+      if (p.op === '+') {
+        if (i < p.a) cells += '<div class="tf-cell tf-a countable" data-value="1">' + item.svg + '</div>';
+        else if (i < p.a + p.b) cells += '<div class="tf-cell tf-b countable" data-value="1">' + item.svg + '</div>';
+        else cells += '<div class="tf-cell"></div>';
+      } else {
+        if (i < p.a - p.b) cells += '<div class="tf-cell tf-a countable" data-value="1">' + item.svg + '</div>';
+        else if (i < p.a) cells += '<div class="tf-cell tf-sub">' + item.svg + '</div>';
+        else cells += '<div class="tf-cell"></div>';
+      }
+    }
+    var legend = p.op === '+'
+      ? ('Khung 10: <span class="caption-pill pill-blue-tag">' + p.a + ' ô xanh</span> + <span class="caption-pill pill-orange-tag">' + p.b + ' ô vàng</span>')
+      : ('Khung 10: Có <span class="caption-pill pill-blue-tag">' + p.a + '</span>, gạch <span class="caption-pill pill-pink-tag">' + p.b + '</span> ô cuối');
+    return '<div class="ten-frame-wrap"><div class="group-caption">' + legend + '</div><div class="ten-frame-grid">' + cells + '</div></div>';
+  }
+
+  function renderNumberLineMarkup(p) {
+    var maxN = 20;
+    var W = 900, padL = 32, padR = 32, yAxis = 155;
+    var stepX = (W - padL - padR) / maxN;
+    var xOf = function (n) { return padL + n * stepX; };
+
+    var ticks = '';
+    for (var i = 0; i <= maxN; i++) {
+      var x = xOf(i);
+      var isStart = i === p.a;
+      ticks += '<line x1="' + x + '" y1="' + (yAxis - 10) + '" x2="' + x + '" y2="' + (yAxis + 10) + '" stroke="#475569" stroke-width="' + (isStart ? 4 : 2) + '"/>';
+      ticks += '<text x="' + x + '" y="' + (yAxis + 34) + '" text-anchor="middle" font-size="' + (isStart ? 20 : 15) + '" font-weight="900" fill="' + (isStart ? '#1D4ED8' : '#334155') + '">' + i + '</text>';
+    }
+
+    var arcs = '';
+    var dir = p.op === '+' ? 1 : -1;
+    var arcColor = p.op === '+' ? '#2ECC71' : '#FF5E7E';
+    for (var s = 0; s < p.b; s++) {
+      var fromN = p.a + s * dir;
+      var toN = fromN + dir;
+      if (toN < 0 || toN > maxN) break;
+      var x1 = xOf(fromN), x2 = xOf(toN), mx = (x1 + x2) / 2;
+      arcs += '<path d="M ' + x1 + ' ' + (yAxis - 14) + ' Q ' + mx + ' ' + (yAxis - 72) + ' ' + x2 + ' ' + (yAxis - 14) + '" fill="none" stroke="' + arcColor + '" stroke-width="4" stroke-dasharray="6,4"/>';
+      arcs += '<text x="' + mx + '" y="' + (yAxis - 56) + '" text-anchor="middle" font-size="13" font-weight="900" fill="' + arcColor + '">' + (dir > 0 ? '+1' : '−1') + '</text>';
+    }
+
+    var startX = xOf(p.a);
+    return (
+      '<div class="numline-wrap">' +
+      '  <div class="group-caption">Bắt đầu từ số <span class="caption-pill pill-blue-tag">' + p.a + '</span>, nhảy ' + (p.op === '+' ? 'TIẾN tới ' : 'LÙI lại ') + '<span class="caption-pill pill-orange-tag">' + p.b + ' bước</span>!</div>' +
+      '  <svg viewBox="0 0 ' + W + ' 210" class="numline-svg">' +
+      '    <line x1="' + (padL - 12) + '" y1="' + yAxis + '" x2="' + (W - padR + 12) + '" y2="' + yAxis + '" stroke="#1E293B" stroke-width="5" stroke-linecap="round"/>' +
+      ticks + arcs +
+      '    <circle cx="' + startX + '" cy="' + yAxis + '" r="10" fill="#1D4ED8" stroke="#FFFFFF" stroke-width="3"/>' +
+      '    <text x="' + startX + '" y="' + (yAxis - 84) + '" text-anchor="middle" font-size="24">🦉</text>' +
+      '  </svg>' +
+      '</div>'
+    );
+  }
+
   function renderAddSubProblem(p, theme, item, who) {
     $('equation-display').innerHTML =
       '<span class="eq-num eq-a">' + p.a + '</span>' +
@@ -363,48 +518,37 @@
       '<span class="eq-eq">=</span>' +
       '<span class="eq-answer-box" id="eq-answer">?</span>';
 
-    $('mascot-speech').textContent = (p.a > 10 || p.b > 10)
-      ? ('Mỗi khay là 10 ' + item.name + '. ' + who + ' chạm khay đếm 10, 20, 30 nhé!')
-      : (p.op === '+' ? (who + ' chạm từng ' + item.name + ' để đếm gộp nhé!') : (who + ' đếm số ' + item.name + ' còn lại nhé!'));
-
-    var useBundles = (p.a > 10 || p.b > 10);
-    if (p.op === '+') {
-      $('visual-board').innerHTML =
-        '<div class="visual-group group-a">' +
-        '  <div class="group-caption"><span class="caption-pill pill-blue-tag">' + p.a + '</span> ' + item.name + '</div>' +
-        renderQuantityMarkup(p.a, 0, useBundles, theme, item) +
-        '</div>' +
-        '<div class="visual-op-divider">+</div>' +
-        '<div class="visual-group group-b">' +
-        '  <div class="group-caption"><span class="caption-pill pill-orange-tag">' + p.b + '</span> ' + item.name + '</div>' +
-        renderQuantityMarkup(p.b, 0, useBundles, theme, item) +
-        '</div>';
+    if (state.levelId === 'add_1' && state.add1View === 'tenframe' && p.a <= 10 && p.answer <= 10) {
+      $('mascot-speech').textContent = who + ' nhìn Khung 10 (mỗi hàng 5 ô) là đoán ra ngay không cần đếm từ 1!';
+      $('visual-board').innerHTML = renderTenFrameMarkup(p, item);
+    } else if (state.levelId === 'add_2' && state.add2View === 'numline' && p.a <= 20 && p.answer <= 20) {
+      $('mascot-speech').textContent = 'Cú Mèo đứng ở số ' + p.a + ', nhảy ' + (p.op === '+' ? 'tiến ' : 'lùi ') + p.b + ' bước tới số nào?';
+      $('visual-board').innerHTML = renderNumberLineMarkup(p);
     } else {
-      $('visual-board').innerHTML =
-        '<div class="visual-group group-sub">' +
-        '  <div class="group-caption">Có <span class="caption-pill pill-blue-tag">' + p.a + '</span> ' + item.name + ', bớt đi <span class="caption-pill pill-pink-tag">' + p.b + '</span> (bị gạch)</div>' +
-        renderSubtractionMarkup(p.a, p.b, useBundles, theme, item) +
-        '</div>';
+      $('mascot-speech').textContent = (p.a > 10 || p.b > 10)
+        ? ('Mỗi khay là 10 ' + item.name + '. ' + who + ' chạm khay đếm 10, 20, 30 nhé!')
+        : (p.op === '+' ? (who + ' chạm từng ' + item.name + ' để đếm gộp nhé!') : (who + ' đếm số ' + item.name + ' còn lại nhé!'));
+
+      var useBundles = (p.a > 10 || p.b > 10);
+      if (p.op === '+') {
+        $('visual-board').innerHTML =
+          '<div class="visual-group group-a"><div class="group-caption"><span class="caption-pill pill-blue-tag">' + p.a + '</span> ' + item.name + '</div>' + renderQuantityMarkup(p.a, 0, useBundles, theme, item) + '</div>' +
+          '<div class="visual-op-divider">+</div>' +
+          '<div class="visual-group group-b"><div class="group-caption"><span class="caption-pill pill-orange-tag">' + p.b + '</span> ' + item.name + '</div>' + renderQuantityMarkup(p.b, 0, useBundles, theme, item) + '</div>';
+      } else {
+        $('visual-board').innerHTML =
+          '<div class="visual-group group-sub"><div class="group-caption">Có <span class="caption-pill pill-blue-tag">' + p.a + '</span> ' + item.name + ', bớt đi <span class="caption-pill pill-pink-tag">' + p.b + '</span> (bị gạch)</div>' + renderSubtractionMarkup(p.a, p.b, useBundles, theme, item) + '</div>';
+      }
     }
 
-    if (state.save.inputMode === 'keypad') {
-      $('keypad-area').classList.remove('hidden');
-    } else {
-      renderChoiceButtons(p.choices, false);
-    }
+    if (state.save.inputMode === 'keypad') $('keypad-area').classList.remove('hidden');
+    else renderChoiceButtons(p.choices, false);
   }
 
-  // ---------- 2. SO SÁNH (> < =) ----------
+  // ---------- 2. SO SÁNH & SẮP XẾP ----------
   function crocSvg(dir) {
-    // Miệng cá sấu há về trái (>) hoặc phải (<)
     var flip = dir === '<' ? ' transform="scale(-1,1) translate(-100,0)"' : '';
-    return (
-      '<svg viewBox="0 0 100 100" class="croc-svg"><g' + flip + '>' +
-      '<path d="M 16 20 L 82 50 L 16 80 L 30 50 Z" fill="#A3E635" stroke="#14532D" stroke-width="5" stroke-linejoin="round"/>' +
-      '<polygon points="34,30 44,41 52,36" fill="#FFFFFF"/><polygon points="34,70 44,59 52,64" fill="#FFFFFF"/>' +
-      '<circle cx="62" cy="34" r="9" fill="#FFFFFF" stroke="#14532D" stroke-width="3"/><circle cx="60" cy="34" r="4" fill="#14532D"/>' +
-      '</g></svg>'
-    );
+    return '<svg viewBox="0 0 100 100" class="croc-svg"><g' + flip + '><path d="M 16 20 L 82 50 L 16 80 L 30 50 Z" fill="#A3E635" stroke="#14532D" stroke-width="5" stroke-linejoin="round"/><polygon points="34,30 44,41 52,36" fill="#FFFFFF"/><polygon points="34,70 44,59 52,64" fill="#FFFFFF"/><circle cx="62" cy="34" r="9" fill="#FFFFFF" stroke="#14532D" stroke-width="3"/><circle cx="60" cy="34" r="4" fill="#14532D"/></g></svg>';
   }
 
   function colorTwoDigit(n) {
@@ -416,8 +560,7 @@
     $('equation-display').innerHTML = '<div class="eq-prompt-title">🐊 Cá sấu chọn dấu lớn hơn (&gt;), nhỏ hơn (&lt;) hay bằng (=)?</div>';
     $('mascot-speech').textContent = who + ' nhớ nhé: miệng cá sấu luôn há ăn bên lớn hơn!';
 
-    var leftInner = '';
-    var rightInner = '';
+    var leftInner, rightInner;
     if (p.kind === 'compare_pic') {
       leftInner = '<div class="group-caption"><span class="caption-pill pill-blue-tag">' + p.leftVal + '</span> ' + item.name + '</div>' + renderQuantityMarkup(p.leftVal, 0, false, theme, item);
       rightInner = '<div class="group-caption"><span class="caption-pill pill-orange-tag">' + p.rightVal + '</span> ' + item.name + '</div>' + renderQuantityMarkup(p.rightVal, 0, false, theme, item);
@@ -442,86 +585,51 @@
       '<button type="button" class="croc-btn croc-lt" data-cmp="<">' + crocSvg('<') + '<span class="croc-symbol">&lt;</span><span class="croc-label">Nhỏ hơn</span></button>';
   }
 
-  // ---------- 3. TÌM SỐ LỚN NHẤT / BÉ NHẤT (BÓNG BAY) ----------
   function renderFindExtremeProblem(p, who) {
-    var title = p.extremeMode === 'max' ? '🎈 Chạm vào quả bóng có số LỚN NHẤT!' : '🎈 Chạm vào quả bóng có số BÉ NHẤT!';
-    $('equation-display').innerHTML = '<div class="eq-prompt-title">' + title + '</div>';
+    $('equation-display').innerHTML = '<div class="eq-prompt-title">' + (p.extremeMode === 'max' ? '🎈 Chạm vào quả bóng có số LỚN NHẤT!' : '🎈 Chạm vào quả bóng có số BÉ NHẤT!') + '</div>';
     $('mascot-speech').textContent = who + ' nhìn hàng Chục của từng quả bóng để so sánh nhé!';
-
     var colors = ['#FF6B6B', '#3498DB', '#2ECC71', '#F39C12'];
     var html = '<div class="balloons-stage">';
-    for (var i = 0; i < p.choices.length; i++) {
-      html += '<button type="button" class="balloon-btn" data-choice="' + p.choices[i] + '" style="background:' + colors[i % 4] + ';">' + p.choices[i] + '</button>';
-    }
-    html += '</div>';
-    $('visual-board').innerHTML = html;
+    for (var i = 0; i < p.choices.length; i++) html += '<button type="button" class="balloon-btn" data-choice="' + p.choices[i] + '" style="background:' + colors[i % 4] + ';">' + p.choices[i] + '</button>';
+    $('visual-board').innerHTML = html + '</div>';
   }
 
-  // ---------- 4. SẮP XẾP TỪ BÉ ĐẾN LỚN ----------
   function renderSortAscProblem(p, who) {
     $('equation-display').innerHTML = '<div class="eq-prompt-title">📈 Xếp 3 số theo thứ tự từ BÉ đến LỚN</div>';
     $('mascot-speech').textContent = who + ' chạm số bé nhất trước, rồi đến số ở giữa và số lớn nhất nhé!';
-
-    var labels = ['Bé nhất', 'Ở giữa', 'Lớn nhất'];
-    var slots = '';
+    var labels = ['Bé nhất', 'Ở giữa', 'Lớn nhất'], slots = '', pool = '';
     for (var i = 0; i < 3; i++) {
       var val = state.sortPicked[i];
       slots += '<div class="sort-slot' + (val !== undefined ? ' filled' : '') + '">' + (val !== undefined ? val : labels[i]) + '</div>';
       if (i < 2) slots += '<span class="sort-arrow">➔</span>';
     }
-
-    var pool = '';
     for (var j = 0; j < p.items.length; j++) {
       var num = p.items[j];
-      var used = state.sortPicked.indexOf(num) !== -1;
-      pool += '<button type="button" class="sort-card-btn' + (used ? ' used' : '') + '" data-sort-val="' + num + '">' + num + '</button>';
+      pool += '<button type="button" class="sort-card-btn' + (state.sortPicked.indexOf(num) !== -1 ? ' used' : '') + '" data-sort-val="' + num + '">' + num + '</button>';
     }
-
-    $('visual-board').innerHTML =
-      '<div class="sort-stage">' +
-      '  <div class="sort-slots">' + slots + '</div>' +
-      '  <div class="sort-pool">' + pool + '</div>' +
-      '</div>';
+    $('visual-board').innerHTML = '<div class="sort-stage"><div class="sort-slots">' + slots + '</div><div class="sort-pool">' + pool + '</div></div>';
   }
 
-  // ---------- 5. HÀNG CHỤC & ĐƠN VỊ (ĐỌC / GHÉP) ----------
+  // ---------- 3. CHỤC – ĐƠN VỊ, TỰ XẾP SỐ, TÁCH GỘP & ĐIỀN SỐ ẨN ----------
   function renderPlaceValueReadOrCompose(p, theme, item, who) {
     if (p.kind === 'pv_read') {
       $('equation-display').innerHTML = '<div class="eq-prompt-title">🧱 Có mấy chục và mấy đơn vị? Là số nào?</div>';
       $('mascot-speech').textContent = who + ' đếm số khay 10 trước, rồi đếm thêm các ' + item.name + ' lẻ nhé!';
-      $('visual-board').innerHTML =
-        '<div class="visual-group group-a">' +
-        '  <div class="group-caption">Hàng Chục (<span style="color:#2980B9;">khay 10</span>) &amp; Hàng Đơn vị (<span style="color:#E67E22;">lẻ</span>)</div>' +
-        renderQuantityMarkup(p.number, 0, true, theme, item) +
-        '</div>';
+      $('visual-board').innerHTML = '<div class="visual-group group-a"><div class="group-caption">Hàng Chục (<span style="color:#2980B9;">khay 10</span>) &amp; Hàng Đơn vị (<span style="color:#E67E22;">lẻ</span>)</div>' + renderQuantityMarkup(p.number, 0, true, theme, item) + '</div>';
     } else {
       $('equation-display').innerHTML = '<div class="eq-prompt-title">🧱 Khám phá cấu tạo số</div>';
       $('mascot-speech').textContent = who + ' nhớ nhé: hàng Chục đứng trước, hàng Đơn vị đứng sau!';
-      $('visual-board').innerHTML =
-        '<div class="visual-group group-b">' +
-        '  <div class="expr-compare-text" style="text-align:center;font-size:36px;">' + p.promptText + '</div>' +
-        '</div>';
+      $('visual-board').innerHTML = '<div class="visual-group group-b"><div class="expr-compare-text" style="text-align:center;font-size:36px;">' + p.promptText + '</div></div>';
     }
     renderChoiceButtons(p.choices, false);
   }
 
-  // ---------- 6. BÉ TỰ TAY XẾP SỐ (+10 / +1) ----------
   function renderPlaceValueBuilder(p, theme, item, who) {
     var cur = state.buildTens * 10 + state.buildOnes;
-    $('equation-display').innerHTML =
-      '<div class="eq-prompt-title">🎯 Xếp đúng số: <span style="font-size:44px;color:#D97706;">' + p.target + '</span> &nbsp;|&nbsp; Đang có: <span style="font-size:44px;color:#1D4ED8;" id="build-cur-val">' + cur + '</span></div>';
+    $('equation-display').innerHTML = '<div class="eq-prompt-title">🎯 Xếp đúng số: <span style="font-size:44px;color:#D97706;">' + p.target + '</span> &nbsp;|&nbsp; Đang có: <span style="font-size:44px;color:#1D4ED8;">' + cur + '</span></div>';
     $('mascot-speech').textContent = who + ' bấm "+10" để thêm khay chục và "+1" để thêm hình lẻ nhé!';
-
-    var content = cur === 0
-      ? '<div style="font-size:20px;font-weight:800;color:#64748B;">Bấm nút +10 hoặc +1 bên dưới để bắt đầu xếp hình nào!</div>'
-      : renderQuantityMarkup(cur, 0, true, theme, item);
-
-    $('visual-board').innerHTML =
-      '<div class="visual-group group-a">' +
-      '  <div class="group-caption">Đang có <span class="caption-pill pill-blue-tag">' + state.buildTens + ' chục</span> và <span class="caption-pill pill-orange-tag">' + state.buildOnes + ' đơn vị</span></div>' +
-      content +
-      '</div>';
-
+    var content = cur === 0 ? '<div style="font-size:20px;font-weight:800;color:#64748B;">Bấm nút +10 hoặc +1 bên dưới để bắt đầu xếp hình nào!</div>' : renderQuantityMarkup(cur, 0, true, theme, item);
+    $('visual-board').innerHTML = '<div class="visual-group group-a"><div class="group-caption">Đang có <span class="caption-pill pill-blue-tag">' + state.buildTens + ' chục</span> và <span class="caption-pill pill-orange-tag">' + state.buildOnes + ' đơn vị</span></div>' + content + '</div>';
     var dock = $('builder-dock');
     dock.classList.remove('hidden');
     dock.innerHTML =
@@ -532,46 +640,97 @@
       '<button type="button" class="build-btn build-check" data-build="ok">✓ Kiểm tra<span class="build-sub">Xong rồi!</span></button>';
   }
 
-  // ---------- 7. NGÔI NHÀ TÁCH – GỘP SỐ ----------
   function renderNumberBondProblem(p, item, who) {
     $('equation-display').innerHTML = '<div class="eq-prompt-title">🏠 Ngôi nhà Tách – Gộp số: ' + p.sum + ' gồm ' + p.partA + ' và mấy?</div>';
     $('mascot-speech').textContent = who + ' xem phòng bên phải cần thêm mấy để gộp lại bằng ' + p.sum + ' nhé!';
-
     var minis = '<div class="items-grid compact-ones">';
-    for (var i = 0; i < Math.min(p.partA, 10); i++) {
-      minis += '<div class="item-token size-sm">' + item.svg + '</div>';
-    }
+    for (var i = 0; i < Math.min(p.partA, 10); i++) minis += '<div class="item-token size-sm">' + item.svg + '</div>';
     minis += '</div>';
-
     $('visual-board').innerHTML =
-      '<div class="house-stage">' +
-      '  <div class="house-roof">' + p.sum + '</div>' +
-      '  <div class="house-rooms">' +
-      '    <div class="house-room"><div class="room-num">' + p.partA + '</div>' + minis + '</div>' +
-      '    <div class="house-room room-missing"><div class="room-num" id="bond-ans-box">?</div><div style="font-size:15px;font-weight:800;color:#B45309;">Còn thiếu mấy?</div></div>' +
-      '  </div>' +
-      '</div>';
-
+      '<div class="house-stage"><div class="house-roof">' + p.sum + '</div><div class="house-rooms">' +
+      '<div class="house-room"><div class="room-num">' + p.partA + '</div>' + minis + '</div>' +
+      '<div class="house-room room-missing"><div class="room-num" id="bond-ans-box">?</div><div style="font-size:15px;font-weight:800;color:#B45309;">Còn thiếu mấy?</div></div>' +
+      '</div></div>';
     renderChoiceButtons(p.choices, false);
   }
 
-  // ---------- 8. ĐOÀN TÀU DÃY SỐ ----------
+  function renderMissingNumProblem(p, who) {
+    $('equation-display').innerHTML = '<div class="eq-prompt-title">🔍 Tìm số còn thiếu trong ô dấu hỏi!</div>';
+    $('mascot-speech').textContent = who + ' xem số nào điền vào ô ? để phép tính đúng nhé!';
+    var leftHtml = p.eqLeft === '?' ? '<span class="eq-answer-box" id="eq-answer">?</span>' : '<span class="eq-num eq-a">' + p.eqLeft + '</span>';
+    var rightHtml = p.eqRight === '?' ? '<span class="eq-answer-box" id="eq-answer">?</span>' : '<span class="eq-num eq-b">' + p.eqRight + '</span>';
+    $('visual-board').innerHTML =
+      '<div class="visual-group group-b"><div class="equation-display" style="transform:scale(1.22);">' +
+      leftHtml + '<span class="eq-op' + (p.eqOp === '−' ? ' is-sub' : '') + '">' + p.eqOp + '</span>' + rightHtml +
+      '<span class="eq-eq">=</span><span class="eq-num" style="color:#16A34A;">' + p.eqRes + '</span>' +
+      '</div></div>';
+    renderChoiceButtons(p.choices, false);
+  }
+
+  // ---------- 4. ĐOÀN TÀU DÃY SỐ, SỐ THỨ TỰ & TẬP VIẾT SỐ 0–9 ----------
   function renderSequenceProblem(p, who) {
     $('equation-display').innerHTML = '<div class="eq-prompt-title">🚂 Toa tàu còn thiếu số nào?</div>';
     $('mascot-speech').textContent = who + ' nhìn quy luật tăng hoặc giảm của các toa tàu nhé!';
-
     var html = '<div class="train-stage"><div class="train-engine">🚂</div>';
     for (var i = 0; i < p.seq.length; i++) {
       var isMiss = i === p.missingIdx;
       html += '<div class="train-car' + (isMiss ? ' is-missing' : '') + '"' + (isMiss ? ' id="seq-missing-car"' : '') + '>' + (isMiss ? '?' : p.seq[i]) + '</div>';
       if (i < p.seq.length - 1) html += '<span class="train-link">━</span>';
     }
-    html += '</div>';
-    $('visual-board').innerHTML = html;
+    $('visual-board').innerHTML = html + '</div>';
     renderChoiceButtons(p.choices, false);
   }
 
-  // ---------- 9. HÌNH KHỐI 2D & 3D ----------
+  function renderOrdinalProblem(p, who) {
+    var ordLabel = MathEngine.ORDINAL_WORDS[p.targetPos];
+    if (p.kind === 'ordinal_tap') {
+      $('equation-display').innerHTML = '<div class="eq-prompt-title">🚂 Chạm vào toa tàu <span style="color:#D97706;">' + ordLabel.toUpperCase() + '</span> tính từ đầu tàu!</div>';
+      $('mascot-speech').textContent = who + ' đếm từ toa sát đầu tàu 🚂: 1, 2, 3... rồi chạm đúng toa nhé!';
+      var html = '<div class="train-stage"><div class="train-engine">🚂</div>';
+      for (var i = 0; i < p.items.length; i++) {
+        html += '<button type="button" class="ord-car-btn" data-choice="' + (i + 1) + '">' + MathThemes.getItem(p.items[i]).svg + '</button>';
+        if (i < p.items.length - 1) html += '<span class="train-link">━</span>';
+      }
+      $('visual-board').innerHTML = html + '</div>';
+    } else {
+      $('equation-display').innerHTML = '<div class="eq-prompt-title">⭐ Bạn có ngôi sao vàng đứng ở toa thứ mấy?</div>';
+      $('mascot-speech').textContent = who + ' đếm từ đầu tàu 🚂 đến bạn có ngôi sao vàng nhé!';
+      var html2 = '<div class="train-stage"><div class="train-engine">🚂</div>';
+      for (var j = 0; j < p.items.length; j++) {
+        var isMark = (j + 1) === p.targetPos;
+        html2 += '<div class="ord-car-btn' + (isMark ? ' marked' : '') + '">' + (isMark ? '<span class="count-badge" style="background:#F59E0B;">⭐</span>' : '') + MathThemes.getItem(p.items[j]).svg + '</div>';
+        if (j < p.items.length - 1) html2 += '<span class="train-link">━</span>';
+      }
+      $('visual-board').innerHTML = html2 + '</div>';
+      renderChoiceButtons(p.choices, true);
+    }
+  }
+
+  function renderTraceProblem(p, who) {
+    $('equation-display').innerHTML = '<div class="eq-prompt-title">✍️ ' + who + ' tập viết số <span style="font-size:44px;color:#1D4ED8;">' + p.digit + '</span> nhé!</div>';
+    $('mascot-speech').textContent = 'Đặt ngón tay vào chấm cam số 1 rồi tô theo đường nét đứt nhé!';
+    $('visual-board').innerHTML =
+      '<div class="trace-stage">' +
+      '  <div class="trace-canvas-frame"><canvas id="digit-trace-canvas" class="trace-canvas"></canvas></div>' +
+      '  <div class="trace-side-info">' +
+      '    <div class="trace-big-ref">' + p.digit + '</div>' +
+      '    <div class="group-caption">Số ' + p.digit + '</div>' +
+      '  </div>' +
+      '</div>';
+
+    var dock = $('trace-dock');
+    dock.classList.remove('hidden');
+    dock.innerHTML =
+      '<button type="button" class="big-cta cta-gold" id="btn-trace-demo">👀 Xem mẫu viết</button>' +
+      '<button type="button" class="big-cta cta-white" id="btn-trace-clear">🧹 Xóa viết lại</button>';
+
+    var canvas = $('digit-trace-canvas');
+    state.activeTracer = DigitTracer.create(canvas, p.digit, function () {
+      onCorrectAnswer(null, true);
+    });
+  }
+
+  // ---------- 5. HÌNH KHỐI, ĐỒNG HỒ (GIỜ ĐÚNG & GIỜ RƯỠI) & CÁC THỨ ----------
   function renderShapeProblem(p, who) {
     if (p.kind === 'shape_id') {
       $('equation-display').innerHTML = '<div class="eq-prompt-title">🔷 Đố ' + who + ' biết đây là hình gì?</div>';
@@ -581,41 +740,30 @@
     } else {
       $('equation-display').innerHTML = '<div class="eq-prompt-title">🔎 Có bao nhiêu ' + p.targetShape.name + '?</div>';
       $('mascot-speech').textContent = who + ' chạm vào từng ' + p.targetShape.name.toLowerCase() + ' để đếm cho khỏi sót nhé!';
-
       var gridHtml = '';
       for (var i = 0; i < p.boardItems.length; i++) {
         var b = p.boardItems[i];
         gridHtml += '<div class="shape-token' + (b.isTarget ? ' countable' : '') + '" data-value="1">' + b.shape.svg + '</div>';
       }
-
-      $('visual-board').innerHTML =
-        '<div class="shape-count-wrap">' +
-        '  <div class="shape-count-banner"><span>Đếm số:</span>' + p.targetShape.svg + '<span>' + p.targetShape.name + '</span></div>' +
-        '  <div class="shape-count-grid">' + gridHtml + '</div>' +
-        '</div>';
+      $('visual-board').innerHTML = '<div class="shape-count-wrap"><div class="shape-count-banner"><span>Đếm số:</span>' + p.targetShape.svg + '<span>' + p.targetShape.name + '</span></div><div class="shape-count-grid">' + gridHtml + '</div></div>';
       renderChoiceButtons(p.choices, false);
     }
   }
 
-  // ---------- 10. ĐỒNG HỒ GIỜ ĐÚNG ----------
-  function buildClockSvg(hour) {
-    var hourAngle = (hour % 12) * 30;
+  function buildClockSvg(hour, isHalf) {
+    var hourAngle = (hour % 12) * 30 + (isHalf ? 15 : 0);
+    var minAngle = isHalf ? 180 : 0;
     var nums = '';
     for (var n = 1; n <= 12; n++) {
       var rad = ((n * 30) - 90) * Math.PI / 180;
-      var x = 110 + Math.cos(rad) * 78;
-      var y = 110 + Math.sin(rad) * 78 + 7;
-      nums += '<text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" text-anchor="middle" font-size="20" font-weight="900" fill="#1E293B">' + n + '</text>';
+      nums += '<text x="' + (110 + Math.cos(rad) * 78).toFixed(1) + '" y="' + (110 + Math.sin(rad) * 78 + 7).toFixed(1) + '" text-anchor="middle" font-size="20" font-weight="900" fill="#1E293B">' + n + '</text>';
     }
     return (
       '<svg viewBox="0 0 220 220" class="clock-svg">' +
       '  <circle cx="110" cy="110" r="102" fill="#FFFFFF" stroke="#6C5CE7" stroke-width="10"/>' +
-      '  <circle cx="110" cy="110" r="94" fill="#F8FAFC"/>' +
-      nums +
-      '  <line x1="110" y1="110" x2="110" y2="38" stroke="#3498DB" stroke-width="6" stroke-linecap="round"/>' +
-      '  <g transform="rotate(' + hourAngle + ' 110 110)">' +
-      '    <line x1="110" y1="110" x2="110" y2="58" stroke="#FF4757" stroke-width="9" stroke-linecap="round"/>' +
-      '  </g>' +
+      '  <circle cx="110" cy="110" r="94" fill="#F8FAFC"/>' + nums +
+      '  <g transform="rotate(' + minAngle + ' 110 110)"><line x1="110" y1="110" x2="110" y2="38" stroke="#3498DB" stroke-width="6" stroke-linecap="round"/></g>' +
+      '  <g transform="rotate(' + hourAngle + ' 110 110)"><line x1="110" y1="110" x2="110" y2="58" stroke="#FF4757" stroke-width="9" stroke-linecap="round"/></g>' +
       '  <circle cx="110" cy="110" r="9" fill="#2C3E50"/>' +
       '</svg>'
     );
@@ -623,25 +771,125 @@
 
   function renderClockProblem(p, who) {
     $('equation-display').innerHTML = '<div class="eq-prompt-title">🕒 Đồng hồ đang chỉ mấy giờ?</div>';
-    $('mascot-speech').textContent = who + ' nhìn kim ngắn màu đỏ đang chỉ số nào nhé!';
+    $('mascot-speech').textContent = p.isHalf ? (who + ' thấy kim dài chỉ số 6 là GIỜ RƯỠI đấy!') : (who + ' nhìn kim ngắn màu đỏ đang chỉ số nào nhé!');
     $('visual-board').innerHTML =
-      '<div class="clock-stage">' +
-      buildClockSvg(p.hour) +
-      '  <div class="clock-period-pill">' + p.period + '<div style="font-size:14px;margin-top:6px;color:#92400E;">Kim dài chỉ số 12<br>Kim đỏ chỉ giờ!</div></div>' +
-      '</div>';
+      '<div class="clock-stage">' + buildClockSvg(p.hour, p.isHalf) +
+      '<div class="clock-period-pill">' + p.period + '<div style="font-size:14px;margin-top:6px;color:#92400E;">' + (p.isHalf ? 'Kim dài chỉ số 6 = Giờ rưỡi!' : 'Kim dài chỉ số 12<br>Kim đỏ chỉ giờ!') + '</div></div></div>';
     renderChoiceButtons(p.choices, true);
   }
 
-  // ---------- TIỆN ÍCH VẼ HÌNH & BÓ 10 (TỰ CO GIÃN CÂN ĐỐI THEO SỐ LƯỢNG) ----------
+  function renderDaysWeekProblem(p, who) {
+    $('equation-display').innerHTML = '<div class="eq-prompt-title">📅 Hôm qua • Hôm nay • Ngày mai</div>';
+    $('mascot-speech').textContent = who + ' nhớ thứ tự các ngày trong tuần từ Thứ Hai đến Chủ Nhật nhé!';
+    $('visual-board').innerHTML = '<div class="visual-group group-b"><div class="expr-compare-text" style="font-size:32px;text-align:center;">' + p.promptText + '</div></div>';
+    renderChoiceButtons(p.choices, true);
+  }
+
+  // ---------- 6. KHU 6: VỊ TRÍ, ĐO LƯỜNG, QUY LUẬT & KHÁC LOẠI ----------
+  function renderPositionProblem(p, who) {
+    if (p.kind === 'position_ud') {
+      var lbl = p.targetPos === 'top' ? 'BÊN TRÊN' : 'BÊN DƯỚI';
+      $('equation-display').innerHTML = '<div class="eq-prompt-title">🧭 Chạm vào bạn đang ở <span style="color:#D97706;">' + lbl + '</span> chiếc bàn!</div>';
+      $('mascot-speech').textContent = who + ' nhìn xem bạn nào ở trên mặt bàn, bạn nào ở dưới gầm bàn nhé!';
+      $('visual-board').innerHTML =
+        '<div class="pos-ud-stage">' +
+        '  <button type="button" class="pos-card-btn" style="width:140px;height:126px;" data-choice="top">' + MathThemes.getItem(p.topItem).svg + '</button>' +
+        '  <div class="pos-table-bar"></div>' +
+        '  <button type="button" class="pos-card-btn" style="width:140px;height:126px;" data-choice="bottom">' + MathThemes.getItem(p.bottomItem).svg + '</button>' +
+        '</div>';
+    } else {
+      var mapTxt = { left: 'BÊN TRÁI', mid: 'Ở GIỮA', right: 'BÊN PHẢI' };
+      $('equation-display').innerHTML = '<div class="eq-prompt-title">🧭 Chạm vào bạn đứng <span style="color:#D97706;">' + mapTxt[p.targetPos] + '</span>!</div>';
+      $('mascot-speech').textContent = who + ' nhìn thật kỹ 3 bạn: Trái – Giữa – Phải nhé!';
+      var html = '<div class="pos-row-stage">';
+      for (var i = 0; i < p.items.length; i++) {
+        html += '<button type="button" class="pos-card-btn" data-choice="' + i + '">' + MathThemes.getItem(p.items[i]).svg + '</button>';
+      }
+      $('visual-board').innerHTML = html + '</div>';
+    }
+  }
+
+  function renderMeasureProblem(p, who) {
+    if (p.kind === 'meas_balance') {
+      var askTxt = p.askHeavy ? 'NẶNG HƠN' : 'NHẸ HƠN';
+      $('equation-display').innerHTML = '<div class="eq-prompt-title">⚖️ Nhìn cân bập bênh: Bên nào <span style="color:#D97706;">' + askTxt + '</span>?</div>';
+      $('mascot-speech').textContent = who + ' nhớ nhé: bên nặng hơn sẽ kéo cân nghiêng thấp xuống!';
+      $('visual-board').innerHTML =
+        '<div class="balance-stage"><div class="balance-beam-wrap">' +
+        '  <div class="balance-beam tilt-' + p.heavySide + '">' +
+        '    <button type="button" class="balance-pan" data-choice="left">' + MathThemes.getItem(p.leftItem).svg + '</button>' +
+        '    <button type="button" class="balance-pan" data-choice="right">' + MathThemes.getItem(p.rightItem).svg + '</button>' +
+        '  </div>' +
+        '  <div class="balance-fulcrum"></div>' +
+        '</div></div>';
+    } else if (p.kind === 'meas_length') {
+      var lTxt = p.askLong ? 'DÀI HƠN' : 'NGẮN HƠN';
+      $('equation-display').innerHTML = '<div class="eq-prompt-title">📏 Chạm vào chiếc bút chì <span style="color:#D97706;">' + lTxt + '</span>!</div>';
+      $('mascot-speech').textContent = who + ' so xem đầu bút chì nào ' + (p.askLong ? 'dài ra xa hơn' : 'ngắn hơn') + ' nhé!';
+      $('visual-board').innerHTML =
+        '<div class="length-stage">' +
+        '  <button type="button" class="pencil-btn" data-choice="A"><div class="pencil-body" style="width:' + (p.lenA * 46) + 'px;background:#3B82F6;">Bút Xanh</div><div class="pencil-tip"></div></button>' +
+        '  <button type="button" class="pencil-btn" data-choice="B"><div class="pencil-body" style="width:' + (p.lenB * 46) + 'px;background:#FF6B6B;">Bút Đỏ</div><div class="pencil-tip"></div></button>' +
+        '</div>';
+    } else if (p.kind === 'meas_height') {
+      $('equation-display').innerHTML = '<div class="eq-prompt-title">📐 Chạm vào bạn <span style="color:#D97706;">CAO HƠN</span>!</div>';
+      $('mascot-speech').textContent = who + ' so xem bạn nào đứng cao lên phía trên hơn nhé!';
+      var szA = 80 + p.hA * 44;
+      var szB = 80 + p.hB * 44;
+      $('visual-board').innerHTML =
+        '<div class="height-stage">' +
+        '  <button type="button" class="height-btn" data-choice="A"><div style="width:' + szA + 'px;height:' + szA + 'px;">' + MathThemes.getItem(p.itemA).svg + '</div></button>' +
+        '  <button type="button" class="height-btn" data-choice="B"><div style="width:' + szB + 'px;height:' + szB + 'px;">' + MathThemes.getItem(p.itemB).svg + '</div></button>' +
+        '</div>';
+    } else {
+      $('equation-display').innerHTML = '<div class="eq-prompt-title">🧱 ' + p.objName.charAt(0).toUpperCase() + p.objName.slice(1) + ' dài bằng mấy ô gạch?</div>';
+      $('mascot-speech').textContent = who + ' chạm từng ô gạch bên dưới để đếm 1, 2, 3... nhé!';
+      var bricks = '';
+      for (var i = 0; i < p.units; i++) bricks += '<div class="unit-brick countable" data-value="1">🧱</div>';
+      var barW = p.units * 62 - 4;
+      $('visual-board').innerHTML =
+        '<div class="units-stage">' +
+        '  <div class="units-bar" style="width:' + barW + 'px;background:' + p.objColor + ';">' + p.objName + '</div>' +
+        '  <div class="units-bricks">' + bricks + '</div>' +
+        '</div>';
+      renderChoiceButtons(p.choices, false);
+    }
+  }
+
+  function renderPatternProblem(p, who) {
+    $('equation-display').innerHTML = '<div class="eq-prompt-title">🧩 Quy luật lặp lại: Hình tiếp theo là hình nào?</div>';
+    $('mascot-speech').textContent = who + ' đọc to tên từng hình từ trái sang phải để đoán nhé!';
+    var html = '<div class="pattern-row">';
+    for (var i = 0; i < p.seqItems.length; i++) {
+      html += '<div class="pattern-box">' + MathThemes.getItem(p.seqItems[i]).svg + '</div>';
+    }
+    html += '<div class="pattern-box is-missing" id="pattern-missing-box">?</div></div>';
+    $('visual-board').innerHTML = html;
+
+    var grid = $('choices-grid');
+    grid.classList.remove('hidden');
+    var btns = '';
+    for (var j = 0; j < p.choices.length; j++) {
+      btns += '<button type="button" class="choice-btn svg-choice choice-c' + (j % 4) + '" data-choice="' + p.choices[j] + '">' + MathThemes.getItem(p.choices[j]).svg + '</button>';
+    }
+    grid.innerHTML = btns;
+  }
+
+  function renderOddOneProblem(p, who) {
+    $('equation-display').innerHTML = '<div class="eq-prompt-title">🔎 Chạm vào 1 hình KHÁC LOẠI với 3 bạn còn lại!</div>';
+    $('mascot-speech').textContent = who + ' nhìn xem 3 bạn nào cùng nhóm, còn 1 bạn khác nhóm nhé!';
+    var html = '<div class="pos-row-stage">';
+    for (var i = 0; i < p.items.length; i++) {
+      html += '<button type="button" class="pos-card-btn" data-choice="' + p.items[i] + '">' + MathThemes.getItem(p.items[i]).svg + '</button>';
+    }
+    $('visual-board').innerHTML = html + '</div>';
+  }
+
+  // ---------- TIỆN ÍCH VẼ HÌNH & BÓ 10 ----------
   function renderTenBundleHtml(theme, item, isSubtracted, isLarge) {
     var minis = '';
     for (var i = 0; i < 10; i++) minis += item.svg;
-    return (
-      '<div class="ten-bundle' + (isLarge ? ' bundle-lg' : '') + (isSubtracted ? ' subtracted' : ' countable') + '" data-value="10" style="background:' + theme.bundleBg + '; border-color:' + theme.bundleBorder + ';">' +
-      '  <div class="ten-bundle-mini-grid">' + minis + '</div>' +
-      '  <div class="ten-bundle-tag">' + theme.bundleLabel + '</div>' +
-      '</div>'
-    );
+    return '<div class="ten-bundle' + (isLarge ? ' bundle-lg' : '') + (isSubtracted ? ' subtracted' : ' countable') + '" data-value="10" style="background:' + theme.bundleBg + '; border-color:' + theme.bundleBorder + ';"><div class="ten-bundle-mini-grid">' + minis + '</div><div class="ten-bundle-tag">' + theme.bundleLabel + '</div></div>';
   }
 
   function renderSingleItemHtml(item, sizeClass, isSubtracted) {
@@ -659,18 +907,14 @@
     if (!useBundles) {
       var html = '<div class="items-grid">';
       var sizeCls = pickSingleSizeClass(total);
-      for (var i = 0; i < total; i++) {
-        html += renderSingleItemHtml(item, sizeCls, i >= (total - subtractedCount));
-      }
+      for (var i = 0; i < total; i++) html += renderSingleItemHtml(item, sizeCls, i >= (total - subtractedCount));
       return html + '</div>';
     }
-    var tens = Math.floor(total / 10);
-    var ones = total % 10;
-    var largeBundles = tens <= 4;
+    var tens = Math.floor(total / 10), ones = total % 10, largeB = tens <= 4;
     var out = '<div class="tens-ones-layout">';
     if (tens > 0) {
       out += '<div class="tens-zone">';
-      for (var t = 0; t < tens; t++) out += renderTenBundleHtml(theme, item, false, largeBundles);
+      for (var t = 0; t < tens; t++) out += renderTenBundleHtml(theme, item, false, largeB);
       out += '</div>';
     }
     if (tens > 0 && ones > 0) out += '<div class="zone-divider"></div>';
@@ -687,15 +931,12 @@
     if (!useBundles) return renderQuantityMarkup(a, b, false, theme, item);
     var aT = Math.floor(a / 10), aO = a % 10, bT = Math.floor(b / 10), bO = b % 10;
     if (aO < bO && aT > 0) { aT -= 1; aO += 10; }
-    var rT = Math.max(0, aT - bT), sT = Math.min(aT, bT);
-    var rO = Math.max(0, aO - bO), sO = Math.min(aO, bO);
-    var largeBundles = aT <= 5;
-
+    var rT = Math.max(0, aT - bT), sT = Math.min(aT, bT), rO = Math.max(0, aO - bO), sO = Math.min(aO, bO), largeB = aT <= 5;
     var out = '<div class="tens-ones-layout">';
     if (aT > 0) {
       out += '<div class="tens-zone">';
-      for (var rt = 0; rt < rT; rt++) out += renderTenBundleHtml(theme, item, false, largeBundles);
-      for (var st = 0; st < sT; st++) out += renderTenBundleHtml(theme, item, true, largeBundles);
+      for (var rt = 0; rt < rT; rt++) out += renderTenBundleHtml(theme, item, false, largeB);
+      for (var st = 0; st < sT; st++) out += renderTenBundleHtml(theme, item, true, largeB);
       out += '</div>';
     }
     if (aT > 0 && aO > 0) out += '<div class="zone-divider"></div>';
@@ -722,15 +963,35 @@
     grid.innerHTML = html;
   }
 
-  // ==================== CHẤM ĐÁP ÁN & GỢI Ý CẤP BẬC ====================
-  function onCorrectAnswer(btnEl) {
+  // ==================== SỔ TAY ÔN SAI & CHẤM ĐÁP ÁN ====================
+  function recordMistake(p) {
+    if (!p || !p.summaryText || p.kind === 'trace') return;
+    var list = state.save.mistakeNotebook;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].key === p.key) {
+        list[i].wrongCount = (list[i].wrongCount || 1) + 1;
+        persistSave();
+        return;
+      }
+    }
+    list.unshift({ key: p.key, levelId: p.levelId || state.levelId, summaryText: p.summaryText, wrongCount: 1 });
+    if (list.length > 20) list.pop();
+    persistSave();
+  }
+
+  function resolveZoneKey(p) {
+    var lv = MathEngine.getLevel(p.levelId || state.levelId);
+    return (lv.zone && lv.zone !== 'daily' && lv.zone !== 'review') ? lv.zone : 'addsub';
+  }
+
+  function onCorrectAnswer(btnEl, isTrace) {
     if (state.solvedCurrent) return;
     state.solvedCurrent = true;
     stopAutoCount();
     if (btnEl) btnEl.classList.add('is-correct');
 
     var p = state.problem;
-    if (p.kind === 'addsub' && $('eq-answer')) {
+    if ((p.kind === 'addsub' || p.kind === 'missing_num') && $('eq-answer')) {
       $('eq-answer').textContent = p.answer;
       $('eq-answer').classList.add('solved');
     } else if ($('compare-mid-box')) {
@@ -741,37 +1002,47 @@
     } else if ($('seq-missing-car')) {
       $('seq-missing-car').textContent = p.answer;
       $('seq-missing-car').classList.add('solved');
+    } else if ($('pattern-missing-box')) {
+      $('pattern-missing-box').innerHTML = MathThemes.getItem(p.answer).svg;
+    }
+
+    // Nếu đang ôn tập sổ tay sai và trả lời đúng ngay lần đầu → gỡ khỏi sổ tay sai!
+    if (state.levelId === 'review' && state.wrongCountOnCurrent === 0 && state.reviewQueue[state.roundIndex]) {
+      var doneKey = state.reviewQueue[state.roundIndex].key;
+      state.save.mistakeNotebook = state.save.mistakeNotebook.filter(function (m) { return m.key !== doneKey; });
     }
 
     state.streak += 1;
     state.save.stars += state.wrongCountOnCurrent === 0 ? 2 : 1;
     state.save.totalSolved += 1;
     if (state.wrongCountOnCurrent === 0) state.save.totalCorrectFirstTry += 1;
-    var lv = MathEngine.getLevel(state.levelId);
-    var zKey = lv.zone === 'daily' ? (p.kind === 'addsub' ? 'addsub' : (p.kind.indexOf('compare') === 0 || p.kind === 'sort_asc' || p.kind === 'find_extreme' ? 'compare' : (p.kind.indexOf('pv') === 0 || p.kind === 'number_bond' ? 'placevalue' : (p.kind === 'sequence' ? 'sequence' : 'geometry')))) : lv.zone;
+    var zKey = resolveZoneKey(p);
     state.save.zoneSolved[zKey] = (state.save.zoneSolved[zKey] || 0) + 1;
     persistSave();
 
     $('game-stars').textContent = state.save.stars;
     MathAudio.playCorrect();
     state.roundIndex += 1;
+
     var advanced = false;
     function advanceAfterPraise() {
       if (advanced || state.currentScreen !== 'game') return;
       advanced = true;
       setTimeout(function () {
         if (state.currentScreen !== 'game') return;
-        if (state.roundIndex >= QUESTIONS_PER_ROUND) finishRound();
-        else nextQuestion();
-      }, 320);
+        if (state.roundIndex >= state.roundTotal) {
+          finishRound();
+        } else {
+          if (maybeTriggerEyeRest(false)) return;
+          nextQuestion();
+        }
+      }, 300);
     }
 
-    var praise = MathAudio.speakPraise(advanceAfterPraise);
+    var praise = isTrace ? MathAudio.speakTraceDone(advanceAfterPraise) : MathAudio.speakPraise(advanceAfterPraise);
     $('mascot-speech').textContent = praise;
     showPraiseToast('⭐ ' + praise);
     launchConfetti(60);
-
-    // Dự phòng an toàn tuyệt đối (tối đa 5 giây) để không bao giờ bị treo chuyển câu
     setTimeout(advanceAfterPraise, 5000);
   }
 
@@ -782,12 +1053,12 @@
     MathAudio.playWrong();
     var enc = MathAudio.speakEncourage();
 
-    // Gợi ý nhẹ nhàng theo cấp bậc (giống Khan Academy Kids) sau lần sai thứ 2
-    if (state.wrongCountOnCurrent >= 2 && state.problem && state.problem.hint && state.problem.hint.steps && state.problem.hint.steps.length) {
-      $('mascot-speech').textContent = '💡 Gợi ý cho ' + childShortName() + ': ' + state.problem.hint.steps[0];
-      if (btnEl && btnEl.classList.contains('choice-btn')) {
-        btnEl.classList.add('eliminated');
+    if (state.wrongCountOnCurrent >= 2) {
+      recordMistake(state.problem);
+      if (state.problem && state.problem.hint && state.problem.hint.steps && state.problem.hint.steps.length) {
+        $('mascot-speech').textContent = '💡 Gợi ý cho ' + childShortName() + ': ' + state.problem.hint.steps[0];
       }
+      if (btnEl && btnEl.classList.contains('choice-btn')) btnEl.classList.add('eliminated');
     } else {
       $('mascot-speech').textContent = enc;
     }
@@ -802,13 +1073,8 @@
   function handleChoiceValue(rawVal, btnEl) {
     if (state.solvedCurrent) return;
     MathAudio.unlock();
-    var p = state.problem;
-    var expected = String(p.answer);
-    if (String(rawVal) === expected) {
-      onCorrectAnswer(btnEl);
-    } else {
-      onWrongAnswer(btnEl);
-    }
+    if (String(rawVal) === String(state.problem.answer)) onCorrectAnswer(btnEl, false);
+    else onWrongAnswer(btnEl);
   }
 
   function handleKeypadPress(key) {
@@ -817,25 +1083,14 @@
     MathAudio.playClick();
     var box = $('eq-answer');
     if (!box) return;
-    if (key === 'del') {
-      state.typedValue = state.typedValue.slice(0, -1);
-      box.textContent = state.typedValue || '?';
-      return;
-    }
+    if (key === 'del') { state.typedValue = state.typedValue.slice(0, -1); box.textContent = state.typedValue || '?'; return; }
     if (key === 'ok') {
       if (!state.typedValue) return;
-      if (parseInt(state.typedValue, 10) === state.problem.answer) {
-        onCorrectAnswer(null);
-      } else {
+      if (parseInt(state.typedValue, 10) === state.problem.answer) onCorrectAnswer(null, false);
+      else {
         onWrongAnswer(null);
         box.style.borderColor = '#FF4757';
-        setTimeout(function () {
-          if (!state.solvedCurrent) {
-            state.typedValue = '';
-            box.textContent = '?';
-            box.style.borderColor = '';
-          }
-        }, 650);
+        setTimeout(function () { if (!state.solvedCurrent) { state.typedValue = ''; box.textContent = '?'; box.style.borderColor = ''; } }, 650);
       }
       return;
     }
@@ -849,24 +1104,17 @@
     MathAudio.unlock();
     if (act === 'ok') {
       var total = state.buildTens * 10 + state.buildOnes;
-      if (total === state.problem.target) {
-        onCorrectAnswer(null);
-      } else {
+      if (total === state.problem.target) onCorrectAnswer(null, false);
+      else {
         onWrongAnswer(null);
-        var diffHint = total < state.problem.target ? 'Cần thêm nữa nhé!' : 'Hơi dư rồi, bấm bớt lại chút nhé!';
-        $('mascot-speech').textContent = 'Đang có ' + total + ', mục tiêu là ' + state.problem.target + '. ' + diffHint;
+        $('mascot-speech').textContent = 'Đang có ' + total + ', mục tiêu là ' + state.problem.target + '. ' + (total < state.problem.target ? 'Cần thêm nữa nhé!' : 'Hơi dư rồi, bớt lại chút nhé!');
       }
       return;
     }
     if (act === 'p10' && state.buildTens < 9) state.buildTens += 1;
     else if (act === 'm10' && state.buildTens > 0) state.buildTens -= 1;
-    else if (act === 'p1') {
-      if (state.buildOnes < 9) state.buildOnes += 1;
-      else if (state.buildTens < 9) { state.buildTens += 1; state.buildOnes = 0; }
-    } else if (act === 'm1') {
-      if (state.buildOnes > 0) state.buildOnes -= 1;
-      else if (state.buildTens > 0) { state.buildTens -= 1; state.buildOnes = 9; }
-    }
+    else if (act === 'p1') { if (state.buildOnes < 9) state.buildOnes += 1; else if (state.buildTens < 9) { state.buildTens += 1; state.buildOnes = 0; } }
+    else if (act === 'm1') { if (state.buildOnes > 0) state.buildOnes -= 1; else if (state.buildTens > 0) { state.buildTens -= 1; state.buildOnes = 9; } }
     var newVal = state.buildTens * 10 + state.buildOnes;
     MathAudio.playPop(newVal);
     MathAudio.speakNumber(newVal);
@@ -876,36 +1124,26 @@
   function handleSortPick(val, btnEl) {
     if (state.solvedCurrent || !state.problem || state.problem.kind !== 'sort_asc') return;
     MathAudio.unlock();
-    var expected = state.problem.answer[state.sortPicked.length];
-    if (val === expected) {
+    if (val === state.problem.answer[state.sortPicked.length]) {
       state.sortPicked.push(val);
       MathAudio.playPop(state.sortPicked.length * 2);
       MathAudio.speakNumber(val);
       renderSortAscProblem(state.problem, childShortName());
-      if (state.sortPicked.length === state.problem.answer.length) {
-        onCorrectAnswer(null);
-      }
-    } else {
-      onWrongAnswer(btnEl);
-    }
+      if (state.sortPicked.length === state.problem.answer.length) onCorrectAnswer(null, false);
+    } else onWrongAnswer(btnEl);
   }
 
   // ==================== CHẠM ĐẾM & ĐẾM TỰ ĐỘNG ====================
   function onTapCountable(el, onSpokenDone) {
-    if (el.classList.contains('counted') || el.classList.contains('subtracted')) {
-      if (onSpokenDone) onSpokenDone();
-      return;
-    }
+    if (el.classList.contains('counted') || el.classList.contains('subtracted')) { if (onSpokenDone) onSpokenDone(); return; }
     MathAudio.unlock();
     var val = parseInt(el.getAttribute('data-value'), 10) || 1;
     state.tapCount += val;
     el.classList.add('counted');
-
     var badge = document.createElement('span');
     badge.className = 'count-badge';
     badge.textContent = state.tapCount;
     el.appendChild(badge);
-
     $('tap-count-val').textContent = state.tapCount;
     MathAudio.playPop(state.tapCount);
     MathAudio.haptic('light');
@@ -924,20 +1162,12 @@
     state.tapCount = 0;
     $('tap-count-val').textContent = '0';
 
-    var idx = 0;
-    var active = true;
+    var idx = 0, active = true;
     state.autoCountCancel = function () { active = false; };
     function step() {
-      if (!active || idx >= countables.length || state.solvedCurrent || state.currentScreen !== 'game') {
-        stopAutoCount();
-        return;
-      }
-      var el = countables[idx];
-      idx += 1;
-      onTapCountable(el, function () {
-        if (!active) return;
-        state.autoCountTimer = setTimeout(step, 140);
-      });
+      if (!active || idx >= countables.length || state.solvedCurrent || state.currentScreen !== 'game') { stopAutoCount(); return; }
+      var el = countables[idx++];
+      onTapCountable(el, function () { if (active) state.autoCountTimer = setTimeout(step, 120); });
     }
     step();
   }
@@ -947,48 +1177,33 @@
     if (state.autoCountTimer) { clearTimeout(state.autoCountTimer); state.autoCountTimer = null; }
   }
 
-  // ==================== GỢI Ý ====================
+  // ==================== GỢI Ý & HOÀN THÀNH VÒNG ====================
   function openHintModal() {
     if (!state.problem) return;
     MathAudio.playClick();
-    var p = state.problem;
-    var h = p.hint || { steps: [] };
-    var calcHtml = '';
-
+    var p = state.problem, h = p.hint || { steps: [] }, calcHtml = '';
     if (p.kind === 'addsub' && h.showVertical) {
       calcHtml =
         '<div class="vertical-calc">' +
         '  <div class="vcalc-head"><span></span><span class="col-tens">CHỤC</span><span class="col-ones">ĐƠN VỊ</span></div>' +
         '  <div class="vcalc-row"><span></span><span class="col-tens">' + (h.aTens || '') + '</span><span class="col-ones">' + h.aOnes + '</span></div>' +
         '  <div class="vcalc-row"><span>' + (p.op === '+' ? '+' : '−') + '</span><span class="col-tens">' + (h.bTens || '') + '</span><span class="col-ones">' + h.bOnes + '</span></div>' +
-        '  <div class="vcalc-line"></div>' +
-        '  <div class="vcalc-row"><span>=</span><span class="col-tens">?</span><span class="col-ones">?</span></div>' +
+        '  <div class="vcalc-line"></div><div class="vcalc-row"><span>=</span><span class="col-tens">?</span><span class="col-ones">?</span></div>' +
         '</div>';
     }
-
     var stepsHtml = '<div class="hint-steps">';
-    for (var i = 0; i < h.steps.length; i++) {
-      stepsHtml += '<div class="hint-step-item">👉 ' + h.steps[i] + '</div>';
-    }
-    stepsHtml += '</div>';
-
-    $('hint-body').innerHTML = calcHtml + stepsHtml;
+    for (var i = 0; i < h.steps.length; i++) stepsHtml += '<div class="hint-step-item">👉 ' + h.steps[i] + '</div>';
+    $('hint-body').innerHTML = calcHtml + stepsHtml + '</div>';
     openModal('modal-hint');
     MathAudio.speakHint(p);
   }
 
-  // ==================== HOÀN THÀNH VÒNG & BẰNG KHEN ====================
   function finishRound() {
+    destroyTracer();
     state.save.levelCompleted[state.levelId] = (state.save.levelCompleted[state.levelId] || 0) + 1;
-    if (state.levelId === 'daily') {
-      state.save.dailyCompletedDate = todayStamp();
-      state.save.stars += 5;
-    }
+    if (state.levelId === 'daily') { state.save.dailyCompletedDate = todayStamp(); state.save.stars += 5; }
 
-    var locked = [];
-    for (var i = 0; i < MathThemes.STICKERS.length; i++) {
-      if (state.save.unlockedStickers.indexOf(MathThemes.STICKERS[i].id) === -1) locked.push(MathThemes.STICKERS[i]);
-    }
+    var locked = MathThemes.STICKERS.filter(function (s) { return state.save.unlockedStickers.indexOf(s.id) === -1; });
     state.pendingSticker = locked.length > 0 ? locked[Math.floor(Math.random() * locked.length)] : null;
     if (!state.pendingSticker) state.save.stars += 10;
     persistSave();
@@ -998,7 +1213,6 @@
     $('reward-reveal').classList.add('hidden');
     $('celebrate-title').textContent = 'Chúc mừng Bé Trọng Đức (Sâu)!';
     $('celebrate-sub').textContent = 'Con đã hoàn thành xuất sắc "' + lv.title + '" và đang có ' + state.save.stars + ' ngôi sao ⭐!';
-
     openModal('modal-celebrate');
     MathAudio.playFanfare();
     MathAudio.speakRoundWin();
@@ -1010,104 +1224,103 @@
     launchConfetti(120);
     $('btn-open-gift').classList.add('hidden');
     $('reward-reveal').classList.remove('hidden');
-
     if (state.pendingSticker) {
       var st = state.pendingSticker;
-      if (state.save.unlockedStickers.indexOf(st.id) === -1) {
-        state.save.unlockedStickers.push(st.id);
-        persistSave();
-      }
-      var art = $('reward-sticker-art');
-      art.style.background = st.color;
-      art.innerHTML = MathThemes.getItem(st.itemId).svg;
+      if (state.save.unlockedStickers.indexOf(st.id) === -1) { state.save.unlockedStickers.push(st.id); persistSave(); }
+      $('reward-sticker-art').style.background = st.color;
+      $('reward-sticker-art').innerHTML = MathThemes.getItem(st.itemId).svg;
       $('reward-sticker-name').textContent = '🌟 Nhận được hình dán: ' + st.title + '!';
       MathAudio.speakGiftSticker(st.id, st.title);
     } else {
-      var art2 = $('reward-sticker-art');
-      art2.style.background = '#FFF9DB';
-      art2.innerHTML = '<span style="font-size:62px;">👑</span>';
+      $('reward-sticker-art').style.background = '#FFF9DB';
+      $('reward-sticker-art').innerHTML = '<span style="font-size:62px;">👑</span>';
       $('reward-sticker-name').textContent = '👑 Bé Sâu đã sưu tập đủ bộ! Thưởng thêm +10 ⭐!';
       MathAudio.speakGiftAll();
     }
   }
 
-  // ==================== BỘ SƯU TẬP HÌNH DÁN & KHÓA GÓC PHỤ HUYNH ====================
+  // ==================== HÌNH DÁN & GÓC PHỤ HUYNH 3 TAB ====================
   function openAlbumModal() {
     MathAudio.playClick();
     var unlocked = state.save.unlockedStickers;
     $('album-progress').textContent = unlocked.length + '/' + MathThemes.STICKERS.length;
     var html = '';
     for (var i = 0; i < MathThemes.STICKERS.length; i++) {
-      var st = MathThemes.STICKERS[i];
-      var isU = unlocked.indexOf(st.id) !== -1;
-      html +=
-        '<div class="sticker-card ' + (isU ? 'unlocked' : 'locked') + '" data-sticker-id="' + st.id + '" data-sticker-title="' + (isU ? st.title : '') + '" style="' + (isU ? 'background:' + st.color + ';' : '') + '">' +
-        '  <div class="sticker-art">' + MathThemes.getItem(st.itemId).svg + '</div>' +
-        '  <div class="sticker-name">' + (isU ? st.title : '🔒 Chưa mở') + '</div>' +
-        '</div>';
+      var st = MathThemes.STICKERS[i], isU = unlocked.indexOf(st.id) !== -1;
+      html += '<div class="sticker-card ' + (isU ? 'unlocked' : 'locked') + '" data-sticker-id="' + st.id + '" data-sticker-title="' + (isU ? st.title : '') + '" style="' + (isU ? 'background:' + st.color + ';' : '') + '"><div class="sticker-art">' + MathThemes.getItem(st.itemId).svg + '</div><div class="sticker-name">' + (isU ? st.title : '🔒 Chưa mở') + '</div></div>';
     }
     $('album-grid').innerHTML = html;
     openModal('modal-album');
   }
 
-  function openParentGate() {
+  function openParentGate(purpose) {
     MathAudio.playClick();
-    var x = 4 + Math.floor(Math.random() * 6);
-    var y = 6 + Math.floor(Math.random() * 4);
+    state.gatePurpose = purpose || 'stats';
+    $('gate-title').textContent = purpose === 'eye_unlock' ? '🔒 Bố mẹ mở thêm +10 phút' : '🔒 Góc dành cho Bố Mẹ';
+    var x = 4 + Math.floor(Math.random() * 6), y = 6 + Math.floor(Math.random() * 4);
     state.gateAnswer = x * y;
     $('gate-question').textContent = x + ' × ' + y + ' = ?';
-
     var opts = [state.gateAnswer];
-    while (opts.length < 4) {
-      var cand = state.gateAnswer + (Math.floor(Math.random() * 11) - 5);
-      if (cand > 0 && opts.indexOf(cand) === -1) opts.push(cand);
-    }
-    for (var i = opts.length - 1; i > 0; i--) {
-      var j = Math.floor(Math.random() * (i + 1));
-      var t = opts[i]; opts[i] = opts[j]; opts[j] = t;
-    }
+    while (opts.length < 4) { var c = state.gateAnswer + (Math.floor(Math.random() * 11) - 5); if (c > 0 && opts.indexOf(c) === -1) opts.push(c); }
+    for (var i = opts.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = opts[i]; opts[i] = opts[j]; opts[j] = t; }
     var html = '';
-    for (var k = 0; k < opts.length; k++) {
-      html += '<button type="button" class="choice-btn choice-c' + k + '" data-gate="' + opts[k] + '" style="min-height:60px;font-size:28px;">' + opts[k] + '</button>';
-    }
+    for (var k = 0; k < opts.length; k++) html += '<button type="button" class="choice-btn choice-c' + k + '" data-gate="' + opts[k] + '" style="min-height:60px;font-size:28px;">' + opts[k] + '</button>';
     $('gate-choices').innerHTML = html;
     openModal('modal-parent-gate');
+  }
+
+  function switchParentTab(tabName) {
+    state.activeParentTab = tabName;
+    var tabs = $('parent-tabs').querySelectorAll('.ptab-btn');
+    for (var i = 0; i < tabs.length; i++) tabs[i].classList.toggle('active', tabs[i].getAttribute('data-ptab') === tabName);
+    $('ptab-progress').classList.toggle('hidden', tabName !== 'progress');
+    $('ptab-voice').classList.toggle('hidden', tabName !== 'voice');
+    $('ptab-filter').classList.toggle('hidden', tabName !== 'filter');
   }
 
   function openStatsModal() {
     var s = state.save;
     var acc = s.totalSolved > 0 ? Math.round((s.totalCorrectFirstTry / s.totalSolved) * 100) : 0;
 
-    // Đồng bộ nút xưng hô & tốc độ
-    var nmBtns = $('name-mode-selector').querySelectorAll('.seg-btn');
-    for (var i = 0; i < nmBtns.length; i++) {
-      nmBtns[i].classList.toggle('active', nmBtns[i].getAttribute('data-name-mode') === s.nameMode);
-    }
-    var rtBtns = $('rate-mode-selector').querySelectorAll('.seg-btn');
-    for (var j = 0; j < rtBtns.length; j++) {
-      rtBtns[j].classList.toggle('active', parseFloat(rtBtns[j].getAttribute('data-rate')) === s.speechRate);
-    }
-
-    var zs = s.zoneSolved || {};
-    var rows = '';
+    // Tab 1: Tiến độ 6 khu & Sổ tay ôn sai
+    var zs = s.zoneSolved || {}, rows = '';
     for (var z = 0; z < MathEngine.ZONES.length; z++) {
       var zn = MathEngine.ZONES[z];
-      rows +=
-        '<div class="stat-level-row">' +
-        '  <span>' + zn.icon + ' ' + zn.title + '</span>' +
-        '  <span style="color:' + zn.color + ';">' + (zs[zn.id] || 0) + ' câu đúng</span>' +
-        '</div>';
+      rows += '<div class="stat-level-row"><span>' + zn.icon + ' ' + zn.title + '</span><span style="color:' + zn.color + ';">' + (zs[zn.id] || 0) + ' câu đúng</span></div>';
     }
-
     $('stats-content').innerHTML =
       '<div class="stats-summary-grid">' +
-      '  <div class="stat-box"><div class="stat-val">' + s.totalSolved + '</div><div class="stat-lbl">Tổng số câu đã làm</div></div>' +
-      '  <div class="stat-box"><div class="stat-val">' + acc + '%</div><div class="stat-lbl">Đúng ngay lần đầu</div></div>' +
-      '  <div class="stat-box"><div class="stat-val">⭐ ' + s.stars + '</div><div class="stat-lbl">Ngôi sao tích lũy</div></div>' +
-      '  <div class="stat-box"><div class="stat-val">🏆 ' + s.unlockedStickers.length + '/18</div><div class="stat-lbl">Hình dán đã mở</div></div>' +
-      '</div>' +
-      '<div class="stats-levels-list">' + rows + '</div>';
+      '  <div class="stat-box"><div class="stat-val">' + s.totalSolved + '</div><div class="stat-lbl">Tổng số câu</div></div>' +
+      '  <div class="stat-box"><div class="stat-val">' + acc + '%</div><div class="stat-lbl">Đúng lần đầu</div></div>' +
+      '  <div class="stat-box"><div class="stat-val">⭐ ' + s.stars + '</div><div class="stat-lbl">Ngôi sao</div></div>' +
+      '  <div class="stat-box"><div class="stat-val">🏆 ' + s.unlockedStickers.length + '/18</div><div class="stat-lbl">Hình dán</div></div>' +
+      '</div><div class="stats-levels-list">' + rows + '</div>';
 
+    var mList = s.mistakeNotebook || [];
+    $('mistakes-count').textContent = mList.length;
+    $('btn-review-mistakes').classList.toggle('hidden', mList.length === 0);
+    if (mList.length === 0) {
+      $('mistakes-list').innerHTML = '<span class="setting-note">Tuyệt vời! Bé Sâu chưa có câu nào cần ôn lại.</span>';
+    } else {
+      $('mistakes-list').innerHTML = mList.map(function (m) {
+        return '<span class="mistake-chip">' + m.summaryText + '</span>';
+      }).join('');
+    }
+
+    // Tab 2: Giọng đọc & Hẹn giờ mắt
+    var nmBtns = $('name-mode-selector').querySelectorAll('.seg-btn');
+    for (var i = 0; i < nmBtns.length; i++) nmBtns[i].classList.toggle('active', nmBtns[i].getAttribute('data-name-mode') === s.nameMode);
+    var rtBtns = $('rate-mode-selector').querySelectorAll('.seg-btn');
+    for (var j = 0; j < rtBtns.length; j++) rtBtns[j].classList.toggle('active', parseFloat(rtBtns[j].getAttribute('data-rate')) === s.speechRate);
+    var eyBtns = $('eye-timer-selector').querySelectorAll('.seg-btn');
+    for (var e = 0; e < eyBtns.length; e++) eyBtns[e].classList.toggle('active', parseInt(eyBtns[e].getAttribute('data-eye'), 10) === (s.eyeLimitMin || 0));
+
+    // Tab 3: Chế độ 5 tuổi
+    var ageBtn = $('btn-toggle-age5');
+    ageBtn.classList.toggle('is-on', !!s.age5Mode);
+    ageBtn.textContent = s.age5Mode ? '✓ Đang BẬT (Chỉ hiện bài 5 tuổi)' : 'Đang TẮT (Mở hết đến lớp 1)';
+
+    switchParentTab(state.activeParentTab);
     openModal('modal-stats');
   }
 
@@ -1118,30 +1331,22 @@
     var toast = $('toast-praise');
     toast.textContent = text;
     toast.classList.remove('hidden');
-    setTimeout(function () { toast.classList.add('hidden'); }, 1250);
+    setTimeout(function () { toast.classList.add('hidden'); }, 1200);
   }
 
   // ==================== SỰ KIỆN ====================
   function bindEvents() {
-    $('btn-home-mascot').addEventListener('click', function () {
-      MathAudio.unlock();
-      MathAudio.playPop(4);
-      MathAudio.speakHello();
-    });
-
-    $('btn-daily-mission').addEventListener('click', function () {
-      startLevel('daily');
-    });
+    $('btn-home-mascot').addEventListener('click', function () { MathAudio.unlock(); MathAudio.playPop(4); MathAudio.speakHello(); });
+    $('btn-daily-mission').addEventListener('click', function () { startLevel('daily'); });
+    $('btn-open-themes').addEventListener('click', function () { MathAudio.playClick(); openModal('modal-themes'); });
 
     $('theme-picker').addEventListener('click', function (e) {
       var chip = e.target.closest('.theme-chip');
       if (!chip) return;
-      MathAudio.unlock();
-      MathAudio.playClick();
+      MathAudio.unlock(); MathAudio.playClick();
       state.save.themeId = chip.getAttribute('data-theme');
-      persistSave();
-      renderThemePicker();
-      applyThemeBackground(resolveThemeId());
+      persistSave(); renderThemePicker(); syncHomeUI(); applyThemeBackground(resolveThemeId());
+      closeModal('modal-themes');
     });
 
     $('zone-tabs').addEventListener('click', function (e) {
@@ -1149,27 +1354,19 @@
       if (!btn) return;
       MathAudio.playClick();
       state.save.activeZone = btn.getAttribute('data-zone');
-      persistSave();
-      renderZoneTabs();
-      renderLevelsGrid();
+      persistSave(); renderZoneTabs(); renderLevelsGrid();
     });
 
     $('op-mode-selector').addEventListener('click', function (e) {
       var btn = e.target.closest('.seg-btn');
       if (!btn) return;
-      MathAudio.playClick();
-      state.save.opMode = btn.getAttribute('data-op');
-      persistSave();
-      syncHomeUI();
+      MathAudio.playClick(); state.save.opMode = btn.getAttribute('data-op'); persistSave(); syncHomeUI();
     });
 
     $('input-mode-selector').addEventListener('click', function (e) {
       var btn = e.target.closest('.seg-btn');
       if (!btn) return;
-      MathAudio.playClick();
-      state.save.inputMode = btn.getAttribute('data-input');
-      persistSave();
-      syncHomeUI();
+      MathAudio.playClick(); state.save.inputMode = btn.getAttribute('data-input'); persistSave(); syncHomeUI();
     });
 
     $('levels-grid').addEventListener('click', function (e) {
@@ -1180,235 +1377,239 @@
 
     $('btn-toggle-voice-home').addEventListener('click', function () {
       state.save.voiceEnabled = !state.save.voiceEnabled;
-      MathAudio.setVoiceEnabled(state.save.voiceEnabled);
-      persistSave();
-      syncHomeUI();
+      MathAudio.setVoiceEnabled(state.save.voiceEnabled); persistSave(); syncHomeUI();
       if (state.save.voiceEnabled) MathAudio.speakHello();
     });
 
     $('btn-toggle-sound-home').addEventListener('click', function () {
       state.save.soundEnabled = !state.save.soundEnabled;
-      MathAudio.setSoundEnabled(state.save.soundEnabled);
-      persistSave();
-      syncHomeUI();
+      MathAudio.setSoundEnabled(state.save.soundEnabled); persistSave(); syncHomeUI();
       if (state.save.soundEnabled) MathAudio.playPop(3);
     });
 
     $('btn-open-album').addEventListener('click', openAlbumModal);
-    $('btn-open-stats').addEventListener('click', openParentGate);
+    $('btn-open-stats').addEventListener('click', function () { openParentGate('stats'); });
 
-    // Khóa phụ huynh
+    // Khóa phụ huynh (mở cài đặt hoặc mở thêm +10 phút nghỉ mắt)
     $('gate-choices').addEventListener('click', function (e) {
       var btn = e.target.closest('[data-gate]');
       if (!btn) return;
-      var val = parseInt(btn.getAttribute('data-gate'), 10);
-      if (val === state.gateAnswer) {
+      if (parseInt(btn.getAttribute('data-gate'), 10) === state.gateAnswer) {
         MathAudio.playClick();
         closeModal('modal-parent-gate');
-        openStatsModal();
+        if (state.gatePurpose === 'eye_unlock') {
+          closeModal('modal-eye-rest');
+          state.eyeElapsedSec = Math.max(0, (state.save.eyeLimitMin * 60) - 600);
+          state.eyeRestPending = false;
+          if (state.currentScreen === 'game') nextQuestion();
+        } else {
+          openStatsModal();
+        }
       } else {
-        MathAudio.playWrong();
-        btn.classList.add('is-wrong');
+        MathAudio.playWrong(); btn.classList.add('is-wrong');
       }
     });
 
-    // Cài đặt xưng hô & tốc độ trong Góc Phụ Huynh
+    // 3 Tab Góc Phụ Huynh
+    $('parent-tabs').addEventListener('click', function (e) {
+      var btn = e.target.closest('.ptab-btn');
+      if (!btn) return;
+      MathAudio.playClick();
+      switchParentTab(btn.getAttribute('data-ptab'));
+    });
+
+    $('btn-review-mistakes').addEventListener('click', function () {
+      closeModal('modal-stats');
+      MathAudio.playClip('q_review_start');
+      startLevel('review');
+    });
+
+    $('btn-clear-mistakes').addEventListener('click', function () {
+      MathAudio.playClick();
+      state.save.mistakeNotebook = [];
+      persistSave(); openStatsModal(); syncHomeUI();
+    });
+
     $('name-mode-selector').addEventListener('click', function (e) {
       var btn = e.target.closest('.seg-btn');
       if (!btn) return;
-      MathAudio.playClick();
-      state.save.nameMode = btn.getAttribute('data-name-mode');
-      MathAudio.setNameMode(state.save.nameMode);
-      persistSave();
-      openStatsModal();
-      MathAudio.speakHello();
+      MathAudio.playClick(); state.save.nameMode = btn.getAttribute('data-name-mode');
+      MathAudio.setNameMode(state.save.nameMode); persistSave(); openStatsModal(); MathAudio.speakHello();
     });
 
     $('rate-mode-selector').addEventListener('click', function (e) {
       var btn = e.target.closest('.seg-btn');
       if (!btn) return;
-      MathAudio.playClick();
-      state.save.speechRate = parseFloat(btn.getAttribute('data-rate')) || 1.0;
-      MathAudio.setSpeechRate(state.save.speechRate);
-      persistSave();
-      openStatsModal();
-      MathAudio.speakHello();
+      MathAudio.playClick(); state.save.speechRate = parseFloat(btn.getAttribute('data-rate')) || 1.0;
+      MathAudio.setSpeechRate(state.save.speechRate); persistSave(); openStatsModal(); MathAudio.speakHello();
     });
+
+    $('eye-timer-selector').addEventListener('click', function (e) {
+      var btn = e.target.closest('.seg-btn');
+      if (!btn) return;
+      MathAudio.playClick();
+      state.save.eyeLimitMin = parseInt(btn.getAttribute('data-eye'), 10) || 0;
+      state.eyeElapsedSec = 0;
+      state.eyeRestPending = false;
+      persistSave(); openStatsModal();
+      if (state.save.eyeLimitMin === 0) $('eye-timer-pill').classList.add('hidden');
+    });
+
+    $('btn-toggle-age5').addEventListener('click', function () {
+      MathAudio.playClick();
+      state.save.age5Mode = !state.save.age5Mode;
+      if (state.save.age5Mode) state.clockMode = 'exact';
+      persistSave(); openStatsModal(); renderLevelsGrid(); syncHomeUI();
+    });
+
+    $('btn-rest-parent-unlock').addEventListener('click', function () { openParentGate('eye_unlock'); });
+    $('btn-rest-home').addEventListener('click', function () { closeModal('modal-eye-rest'); showScreen('home'); });
 
     // Trong màn hình chơi
-    $('btn-back-home').addEventListener('click', function () {
-      MathAudio.playClick();
-      showScreen('home');
-    });
+    $('btn-back-home').addEventListener('click', function () { MathAudio.playClick(); showScreen('home'); });
 
-    $('btn-cycle-carry').addEventListener('click', function () {
+    $('btn-cycle-mode').addEventListener('click', function () {
       MathAudio.playClick();
-      var order = ['no-carry', 'carry', 'both'];
-      state.carryMode = order[(order.indexOf(state.carryMode) + 1) % order.length];
-      updateGameHeaderMeta();
-      nextQuestion();
+      if (state.levelId === 'add_1') {
+        state.add1View = state.add1View === 'icons' ? 'tenframe' : 'icons';
+        updateGameHeaderMeta(); renderCurrentProblem();
+      } else if (state.levelId === 'add_2') {
+        if (state.add2View === 'icons') {
+          state.add2View = 'numline';
+          updateGameHeaderMeta(); renderCurrentProblem();
+        } else {
+          state.add2View = 'icons';
+          var ord2 = ['no-carry', 'carry', 'both'];
+          state.carryMode = ord2[(ord2.indexOf(state.carryMode) + 1) % ord2.length];
+          updateGameHeaderMeta(); nextQuestion();
+        }
+      } else if (state.levelId === 'geo_2') {
+        state.clockMode = state.clockMode === 'exact' ? 'half_days' : 'exact';
+        updateGameHeaderMeta(); nextQuestion();
+      } else {
+        var order = ['no-carry', 'carry', 'both'];
+        state.carryMode = order[(order.indexOf(state.carryMode) + 1) % order.length];
+        updateGameHeaderMeta(); nextQuestion();
+      }
     });
 
     $('btn-switch-theme-ingame').addEventListener('click', function () {
-      MathAudio.playClick();
-      stopAutoCount();
-      var list = MathThemes.THEMES;
-      var curIdx = 0;
-      for (var i = 0; i < list.length; i++) {
-        if (list[i].id === state.activeThemeId) { curIdx = i; break; }
-      }
+      MathAudio.playClick(); stopAutoCount();
+      var list = MathThemes.THEMES, curIdx = 0;
+      for (var i = 0; i < list.length; i++) if (list[i].id === state.activeThemeId) { curIdx = i; break; }
       var nextTheme = list[(curIdx + 1) % list.length];
       applyThemeBackground(nextTheme.id);
       state.activeItemId = MathThemes.pickRandomItemForTheme(nextTheme.id, '');
-      state.tapCount = 0;
-      $('tap-count-val').textContent = '0';
+      state.tapCount = 0; $('tap-count-val').textContent = '0';
       renderCurrentProblem();
     });
 
     $('btn-hint').addEventListener('click', openHintModal);
-
     $('btn-speak').addEventListener('click', function () {
       MathAudio.unlock();
-      if (state.problem) {
-        MathAudio.speakProblem(state.problem, state.activeItemId, MathThemes.getItem(state.activeItemId).name);
-      }
+      if (!state.problem) return;
+      if (state.problem.kind === 'trace') MathAudio.speakTracePrompt(state.problem.digit);
+      else MathAudio.speakProblem(state.problem, state.activeItemId, MathThemes.getItem(state.activeItemId).name);
     });
+    $('btn-auto-count').addEventListener('click', function () { MathAudio.unlock(); startAutoCount(); });
 
-    $('btn-auto-count').addEventListener('click', function () {
-      MathAudio.unlock();
-      startAutoCount();
-    });
-
-    // Tương tác trên visual-board (đếm hình, bóng bay, xếp thứ tự)
+    // Tương tác trên bảng trực quan (chọn hình, bóng bay, xếp số, vị trí, cân bập bênh, bút chì, chiều cao, toa thứ tự, đếm hình)
     $('visual-board').addEventListener('click', function (e) {
-      var balloon = e.target.closest('.balloon-btn');
-      if (balloon) {
-        handleChoiceValue(balloon.getAttribute('data-choice'), balloon);
-        return;
-      }
+      var pickBtn = e.target.closest('[data-choice]');
+      if (pickBtn) { handleChoiceValue(pickBtn.getAttribute('data-choice'), pickBtn); return; }
       var sortBtn = e.target.closest('.sort-card-btn');
-      if (sortBtn) {
-        handleSortPick(parseInt(sortBtn.getAttribute('data-sort-val'), 10), sortBtn);
-        return;
-      }
+      if (sortBtn) { handleSortPick(parseInt(sortBtn.getAttribute('data-sort-val'), 10), sortBtn); return; }
       var target = e.target.closest('.countable');
-      if (target) {
-        stopAutoCount();
-        onTapCountable(target);
-      }
+      if (target) { stopAutoCount(); onTapCountable(target); }
     });
 
-    // Các dock trả lời
     $('choices-grid').addEventListener('click', function (e) {
       var btn = e.target.closest('.choice-btn');
-      if (!btn) return;
-      handleChoiceValue(btn.getAttribute('data-choice'), btn);
+      if (btn) handleChoiceValue(btn.getAttribute('data-choice'), btn);
     });
 
     $('compare-dock').addEventListener('click', function (e) {
       var btn = e.target.closest('.croc-btn');
-      if (!btn) return;
-      handleChoiceValue(btn.getAttribute('data-cmp'), btn);
+      if (btn) handleChoiceValue(btn.getAttribute('data-cmp'), btn);
     });
 
     $('builder-dock').addEventListener('click', function (e) {
       var btn = e.target.closest('.build-btn');
-      if (!btn) return;
-      handleBuilderAction(btn.getAttribute('data-build'));
+      if (btn) handleBuilderAction(btn.getAttribute('data-build'));
+    });
+
+    $('trace-dock').addEventListener('click', function (e) {
+      if (e.target.closest('#btn-trace-demo') && state.activeTracer) { MathAudio.playClick(); state.activeTracer.playDemo(); }
+      else if (e.target.closest('#btn-trace-clear') && state.activeTracer) { MathAudio.playClick(); state.activeTracer.reset(); }
     });
 
     $('keypad-area').addEventListener('click', function (e) {
       var btn = e.target.closest('.kp-btn');
-      if (!btn) return;
-      handleKeypadPress(btn.getAttribute('data-key'));
+      if (btn) handleKeypadPress(btn.getAttribute('data-key'));
     });
 
-    // Mở hộp quà hình dán
     $('btn-open-gift').addEventListener('click', openGiftBox);
-    $('btn-play-again').addEventListener('click', function () { closeModal('modal-celebrate'); startLevel(state.levelId); });
+    $('btn-play-again').addEventListener('click', function () {
+      closeModal('modal-celebrate');
+      if (maybeTriggerEyeRest(true)) return;
+      startLevel(state.levelId);
+    });
     $('btn-celebrate-album').addEventListener('click', function () { closeModal('modal-celebrate'); openAlbumModal(); });
-    $('btn-celebrate-home').addEventListener('click', function () { closeModal('modal-celebrate'); showScreen('home'); });
+    $('btn-celebrate-home').addEventListener('click', function () {
+      closeModal('modal-celebrate');
+      if (maybeTriggerEyeRest(true)) return;
+      showScreen('home');
+    });
 
     $('album-grid').addEventListener('click', function (e) {
       var card = e.target.closest('.sticker-card.unlocked');
       if (!card) return;
       MathAudio.playPop(5);
       var stId = card.getAttribute('data-sticker-id');
-      var title = card.getAttribute('data-sticker-title');
-      if (stId) MathAudio.speakStickerTitle(stId, title);
+      if (stId) MathAudio.speakStickerTitle(stId, card.getAttribute('data-sticker-title'));
     });
 
     $('btn-reset-progress').addEventListener('click', function () {
       if (window.confirm('Bạn có chắc muốn đặt lại toàn bộ ngôi sao, hình dán và lịch sử học của bé Sâu không?')) {
         state.save = cloneObj(defaultSave);
-        persistSave();
-        closeModal('modal-stats');
-        MathAudio.setNameMode(state.save.nameMode);
-        MathAudio.setSpeechRate(state.save.speechRate);
-        renderThemePicker();
-        renderZoneTabs();
-        renderLevelsGrid();
-        syncHomeUI();
+        state.eyeElapsedSec = 0; state.eyeRestPending = false;
+        persistSave(); closeModal('modal-stats');
+        MathAudio.setNameMode(state.save.nameMode); MathAudio.setSpeechRate(state.save.speechRate);
+        renderThemePicker(); renderZoneTabs(); renderLevelsGrid(); syncHomeUI();
       }
     });
 
     document.addEventListener('click', function (e) {
       var closeBtn = e.target.closest('[data-close]');
-      if (closeBtn) {
-        MathAudio.playClick();
-        closeModal(closeBtn.getAttribute('data-close'));
-      }
+      if (closeBtn) { MathAudio.playClick(); closeModal(closeBtn.getAttribute('data-close')); }
     });
   }
 
   // ==================== PHÁO HOA CONFETTI ====================
-  var particles = [];
-  var confettiRunning = false;
-
+  var particles = [], confettiRunning = false;
   function initConfettiResize() {
     var canvas = $('confetti-canvas');
     function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
-    resize();
-    window.addEventListener('resize', resize);
+    resize(); window.addEventListener('resize', resize);
   }
-
   function launchConfetti(count) {
     var canvas = $('confetti-canvas');
     var colors = ['#FF4757', '#FFA502', '#2ED573', '#1E90FF', '#FF6B81', '#FFD32A', '#A55EEA'];
     for (var i = 0; i < count; i++) {
-      particles.push({
-        x: canvas.width * (0.2 + Math.random() * 0.6),
-        y: canvas.height * 0.38,
-        vx: (Math.random() - 0.5) * 14,
-        vy: -Math.random() * 13 - 4,
-        size: 7 + Math.random() * 8,
-        color: colors[Math.floor(Math.random() * colors.length)],
-        rot: Math.random() * 360,
-        vrot: (Math.random() - 0.5) * 12,
-        life: 75 + Math.random() * 40
-      });
+      particles.push({ x: canvas.width * (0.2 + Math.random() * 0.6), y: canvas.height * 0.38, vx: (Math.random() - 0.5) * 14, vy: -Math.random() * 13 - 4, size: 7 + Math.random() * 8, color: colors[Math.floor(Math.random() * colors.length)], rot: Math.random() * 360, vrot: (Math.random() - 0.5) * 12, life: 75 + Math.random() * 40 });
     }
-    if (!confettiRunning) {
-      confettiRunning = true;
-      requestAnimationFrame(tickConfetti);
-    }
+    if (!confettiRunning) { confettiRunning = true; requestAnimationFrame(tickConfetti); }
   }
-
   function tickConfetti() {
-    var canvas = $('confetti-canvas');
-    var ctx = canvas.getContext('2d');
+    var canvas = $('confetti-canvas'), ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     var next = [];
     for (var i = 0; i < particles.length; i++) {
       var p = particles[i];
       p.x += p.vx; p.y += p.vy; p.vy += 0.32; p.rot += p.vrot; p.life -= 1;
       if (p.life > 0 && p.y < canvas.height + 30) {
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate((p.rot * Math.PI) / 180);
-        ctx.fillStyle = p.color;
-        ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.65);
-        ctx.restore();
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate((p.rot * Math.PI) / 180);
+        ctx.fillStyle = p.color; ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.65); ctx.restore();
         next.push(p);
       }
     }

@@ -414,6 +414,24 @@
     },
     speakStickerTitle: function (stickerId, title) {
       playClipQueue(['sticker_' + stickerId], title || '');
+    },
+    speakEyeRest: function () {
+      var persona = pickActivePersona();
+      var txt = persona === 'sau'
+        ? 'Bé Sâu ơi, đến giờ nghỉ mắt rồi! Con hãy đứng dậy uống nước và nhìn ra xa một chút cho đôi mắt thật khỏe nhé!'
+        : 'Trọng Đức ơi, đến giờ nghỉ mắt rồi! Con hãy đứng dậy uống nước và nhìn ra xa một chút cho đôi mắt thật khỏe nhé!';
+      playClipQueue(['eye_rest_' + persona], txt);
+    },
+    speakTracePrompt: function (digit) {
+      playClipQueue(['q_trace_prefix', 'num_' + digit], 'Con cùng tập viết số ' + digit);
+    },
+    speakTraceDone: function (onComplete) {
+      var persona = pickActivePersona();
+      var txt = persona === 'sau'
+        ? 'Giỏi quá! Bé Sâu đã viết số rất đẹp rồi!'
+        : 'Giỏi quá! Trọng Đức đã viết số rất đẹp rồi!';
+      playClipQueue(['trace_done_' + persona], txt, onComplete);
+      return txt;
     }
   };
 })(window);

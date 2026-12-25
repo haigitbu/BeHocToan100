@@ -18,7 +18,7 @@
     <!-- Canvas pháo hoa chúc mừng -->
     <canvas id="confetti-canvas" class="confetti-canvas"></canvas>
 
-    <!-- ==================== MÀN HÌNH CHÍNH ==================== -->
+    <!-- ==================== MÀN HÌNH CHÍNH (3 TẦNG GỌN GÀNG) ==================== -->
     <section id="screen-home" class="screen screen-active">
       <header class="home-header">
         <div class="brand-box">
@@ -32,7 +32,12 @@
         </div>
 
         <div class="top-actions">
+          <div id="eye-timer-pill" class="eye-timer-pill hidden" title="Thời gian còn lại trước khi nghỉ mắt">👁️ <span id="eye-timer-val">15:00</span></div>
           <div class="star-counter-pill home-star-pill">⭐ <span id="home-star-total">0</span></div>
+          <button id="btn-open-themes" class="pill-btn pill-teal" type="button">
+            <span class="pill-ico">🎨</span>
+            <span class="pill-txt" id="home-theme-label">Ngẫu nhiên</span>
+          </button>
           <button id="btn-open-album" class="pill-btn pill-gold" type="button">
             <span class="pill-ico">🏆</span>
             <span class="pill-txt">Hình dán <strong id="home-sticker-count">0/18</strong></span>
@@ -47,7 +52,7 @@
       </header>
 
       <main class="home-main">
-        <!-- Nút Bài học hôm nay của bé Sâu (Trộn đều mọi kỹ năng) -->
+        <!-- TẦNG 1: Bài học hôm nay của bé Sâu -->
         <button id="btn-daily-mission" class="daily-banner" type="button">
           <div class="daily-left">
             <div class="daily-icon">🌟</div>
@@ -55,21 +60,16 @@
               <div class="daily-title-row">
                 <span class="daily-title">Bài học hôm nay của bé Sâu</span>
                 <span id="daily-status-badge" class="daily-badge">10 câu vui nhộn</span>
+                <span id="daily-age5-tag" class="daily-badge age5-pill hidden">🎒 Chế độ 5 tuổi</span>
               </div>
-              <div class="daily-desc">Trộn đều: Cộng trừ • So sánh • Hàng chục &amp; Tách gộp • Đoàn tàu số • Hình khối &amp; Đồng hồ</div>
+              <div class="daily-desc" id="daily-desc-text">Trộn đều cả 6 khu: Cộng trừ • So sánh • Chục &amp; Tách • Tàu &amp; Viết • Hình &amp; Giờ • Tư duy</div>
             </div>
           </div>
           <div class="daily-cta">Học ngay ▶</div>
         </button>
 
-        <!-- Chọn thế giới hình ảnh -->
-        <div class="home-controls-card">
-          <div class="control-group">
-            <div class="control-label">🎨 Chọn thế giới hình ảnh của Trọng Đức:</div>
-            <div id="theme-picker" class="theme-picker"></div>
-          </div>
-
-          <!-- 5 Phân khu bài học chuẩn Tiền Tiểu Học -->
+        <!-- TẦNG 2: 6 Tab Phân khu gọn đẹp (Icon to + nhãn 1-2 chữ) -->
+        <div class="home-zones-card">
           <div class="zone-tabs" id="zone-tabs"></div>
 
           <!-- Tùy chọn phụ chỉ hiện khi đang ở khu Cộng & Trừ -->
@@ -84,7 +84,7 @@
             </div>
 
             <div class="control-group compact">
-              <div class="control-label">✋ Cách trả lời:</div>
+              <div class="control-label">✋ Trả lời:</div>
               <div class="segmented" id="input-mode-selector">
                 <button type="button" class="seg-btn active" data-input="choices">4 Đáp án to</button>
                 <button type="button" class="seg-btn" data-input="keypad">Bàn phím số</button>
@@ -93,7 +93,7 @@
           </div>
         </div>
 
-        <!-- Lưới bài học của phân khu đang chọn -->
+        <!-- TẦNG 3: Lưới thẻ bài học thoáng rộng -->
         <div class="levels-section">
           <div id="levels-grid" class="levels-grid"></div>
         </div>
@@ -109,7 +109,7 @@
             <span class="btn-label">Trang chủ</span>
           </button>
           <div id="game-level-badge" class="level-pill">Cấp 1</div>
-          <button id="btn-cycle-carry" class="game-btn btn-soft hidden" type="button" title="Đổi chế độ có nhớ / không nhớ"></button>
+          <button id="btn-cycle-mode" class="game-btn btn-soft hidden" type="button"></button>
         </div>
 
         <div class="game-progress-wrap">
@@ -138,7 +138,6 @@
       </header>
 
       <main class="game-stage">
-        <!-- Thanh tiêu đề / phép tính + Cú Mèo dẫn chuyện -->
         <div class="equation-bar">
           <div class="mascot-helper">
             <img src="assets/images/mascot.jpg" alt="Cú Mèo" class="mascot-mini">
@@ -155,14 +154,13 @@
           </div>
         </div>
 
-        <!-- Khu vực hình ảnh minh họa tương tác -->
         <div id="visual-board" class="visual-board"></div>
 
-        <!-- Khu vực trả lời (4 đáp án / Bàn phím / Cá sấu > < = / Bộ xếp số +10 +1) -->
         <div class="answer-dock" id="answer-dock">
           <div id="choices-grid" class="choices-grid"></div>
           <div id="compare-dock" class="compare-dock hidden"></div>
           <div id="builder-dock" class="builder-dock hidden"></div>
+          <div id="trace-dock" class="trace-dock hidden"></div>
           <div id="keypad-area" class="keypad-area hidden">
             <div class="keypad-row">
               <button type="button" class="kp-btn" data-key="1">1</button>
@@ -184,6 +182,17 @@
         </div>
       </main>
     </section>
+
+    <!-- ==================== MODAL CHỌN THẾ GIỚI HÌNH ẢNH ==================== -->
+    <div id="modal-themes" class="modal-backdrop hidden">
+      <div class="modal-card modal-wide">
+        <div class="modal-header">
+          <h2>🎨 Chọn Thế Giới Hình Ảnh Của Bé Sâu</h2>
+          <button type="button" class="modal-close" data-close="modal-themes">✕</button>
+        </div>
+        <div id="theme-picker" class="theme-picker"></div>
+      </div>
+    </div>
 
     <!-- ==================== MODAL GỢI Ý ==================== -->
     <div id="modal-hint" class="modal-backdrop hidden">
@@ -237,20 +246,20 @@
       </div>
     </div>
 
-    <!-- ==================== MODAL KHÓA GÓC PHỤ HUYNH ==================== -->
+    <!-- ==================== MODAL KHÓA GÓC PHỤ HUYNH / MỞ THÊM GIỜ ==================== -->
     <div id="modal-parent-gate" class="modal-backdrop hidden">
       <div class="modal-card modal-gate-card">
         <div class="modal-header">
-          <h2>🔒 Góc dành cho Bố Mẹ</h2>
+          <h2 id="gate-title">🔒 Góc dành cho Bố Mẹ</h2>
           <button type="button" class="modal-close" data-close="modal-parent-gate">✕</button>
         </div>
-        <p class="modal-subtitle">Bố mẹ hãy chọn đúng kết quả phép nhân dưới đây để mở cài đặt:</p>
+        <p class="modal-subtitle">Bố mẹ hãy chọn đúng kết quả phép nhân dưới đây để mở khóa:</p>
         <div id="gate-question" class="gate-question">6 × 7 = ?</div>
         <div id="gate-choices" class="gate-choices"></div>
       </div>
     </div>
 
-    <!-- ==================== MODAL GÓC PHỤ HUYNH ==================== -->
+    <!-- ==================== MODAL GÓC PHỤ HUYNH (3 TAB GỌN GÀNG) ==================== -->
     <div id="modal-stats" class="modal-backdrop hidden">
       <div class="modal-card modal-wide">
         <div class="modal-header">
@@ -258,42 +267,102 @@
           <button type="button" class="modal-close" data-close="modal-stats">✕</button>
         </div>
 
-        <!-- Cài đặt xưng hô & tốc độ giọng đọc -->
-        <div class="parent-settings-box">
-          <div class="parent-setting-row">
-            <span class="parent-setting-label">🗣️ Cách gọi tên bé khi đọc:</span>
-            <div class="segmented" id="name-mode-selector">
-              <button type="button" class="seg-btn active" data-name-mode="mixed">Đan xen (Sâu &amp; Trọng Đức)</button>
-              <button type="button" class="seg-btn" data-name-mode="sau">Chỉ gọi bé Sâu</button>
-              <button type="button" class="seg-btn" data-name-mode="duc">Chỉ gọi Trọng Đức</button>
-            </div>
-          </div>
+        <div class="parent-tabs" id="parent-tabs">
+          <button type="button" class="ptab-btn active" data-ptab="progress">📊 Tiến độ &amp; Ôn sai</button>
+          <button type="button" class="ptab-btn" data-ptab="voice">⚙️ Giọng đọc &amp; 👁️ Nghỉ mắt</button>
+          <button type="button" class="ptab-btn" data-ptab="filter">🎛️ Độ khó theo tuổi</button>
+        </div>
 
-          <div class="parent-setting-row">
-            <span class="parent-setting-label">🗣️ Tốc độ giọng đọc:</span>
-            <div class="segmented" id="rate-mode-selector">
-              <button type="button" class="seg-btn active" data-rate="1">Nhanh nhẹn ấm áp (Mặc định)</button>
-              <button type="button" class="seg-btn" data-rate="1.12">Nhanh hơn</button>
-              <button type="button" class="seg-btn" data-rate="0.88">Chậm rãi</button>
+        <!-- TAB 1: TIẾN ĐỘ & SỔ TAY ÔN SAI -->
+        <div id="ptab-progress" class="ptab-pane">
+          <div id="stats-content" class="stats-content"></div>
+          <div class="mistakes-box">
+            <div class="mistakes-head">
+              <strong>📝 Sổ tay câu bé Sâu hay nhầm (<span id="mistakes-count">0</span>)</strong>
+              <div class="mistakes-actions">
+                <button id="btn-review-mistakes" type="button" class="mini-cta cta-green">🚀 Ôn ngay</button>
+                <button id="btn-clear-mistakes" type="button" class="mini-cta cta-white">Xóa danh sách</button>
+              </div>
             </div>
+            <div id="mistakes-list" class="mistakes-list"></div>
           </div>
         </div>
 
-        <div id="stats-content" class="stats-content"></div>
+        <!-- TAB 2: GIỌNG ĐỌC & HẸN GIỜ BẢO VỆ MẮT -->
+        <div id="ptab-voice" class="ptab-pane hidden">
+          <div class="parent-settings-box">
+            <div class="parent-setting-row">
+              <span class="parent-setting-label">🗣️ Cách gọi tên bé:</span>
+              <div class="segmented" id="name-mode-selector">
+                <button type="button" class="seg-btn active" data-name-mode="mixed">Đan xen (Sâu &amp; Trọng Đức)</button>
+                <button type="button" class="seg-btn" data-name-mode="sau">Chỉ gọi bé Sâu</button>
+                <button type="button" class="seg-btn" data-name-mode="duc">Chỉ gọi Trọng Đức</button>
+              </div>
+            </div>
 
-        <div class="modal-footer split-footer">
-          <button id="btn-reset-progress" type="button" class="big-cta cta-danger">🗑️ Đặt lại tiến độ</button>
-          <button type="button" class="big-cta cta-blue" data-close="modal-stats">Đóng</button>
+            <div class="parent-setting-row">
+              <span class="parent-setting-label">🔊 Tốc độ giọng đọc:</span>
+              <div class="segmented" id="rate-mode-selector">
+                <button type="button" class="seg-btn active" data-rate="1">Nhanh nhẹn ấm áp (Mặc định)</button>
+                <button type="button" class="seg-btn" data-rate="1.12">Nhanh hơn</button>
+                <button type="button" class="seg-btn" data-rate="0.88">Chậm rãi</button>
+              </div>
+            </div>
+
+            <div class="parent-setting-row">
+              <span class="parent-setting-label">👁️ Hẹn giờ bảo vệ mắt:</span>
+              <div class="segmented" id="eye-timer-selector">
+                <button type="button" class="seg-btn active" data-eye="0">Tắt</button>
+                <button type="button" class="seg-btn" data-eye="10">10 phút</button>
+                <button type="button" class="seg-btn" data-eye="15">15 phút</button>
+                <button type="button" class="seg-btn" data-eye="20">20 phút</button>
+              </div>
+            </div>
+            <p class="setting-note" id="eye-timer-status-note">Hết giờ, Cú Mèo sẽ đợi bé làm xong câu đang dở rồi mới nhẹ nhàng nhắc nghỉ mắt.</p>
+          </div>
+        </div>
+
+        <!-- TAB 3: LỌC ĐỘ KHÓ THEO TUỔI & DỮ LIỆU -->
+        <div id="ptab-filter" class="ptab-pane hidden">
+          <div class="parent-settings-box">
+            <div class="parent-setting-row">
+              <div>
+                <div class="parent-setting-label">🎒 Chế độ Tiền tiểu học (5 tuổi)</div>
+                <div class="setting-note">Tự động ẩn bớt các bài nâng cao Lớp 1 (Cộng trừ 50–100 có nhớ, Đếm cách 100, Giờ rưỡi) để bé Sâu không bấm nhầm bài quá khó. Sau này gạt tắt để mở lại toàn bộ!</div>
+              </div>
+              <button id="btn-toggle-age5" type="button" class="toggle-switch-btn">Đang tắt (Mở hết)</button>
+            </div>
+          </div>
+
+          <div class="modal-footer split-footer" style="margin-top:10px;">
+            <button id="btn-reset-progress" type="button" class="big-cta cta-danger">🗑️ Đặt lại toàn bộ tiến độ</button>
+            <button type="button" class="big-cta cta-blue" data-close="modal-stats">Đóng</button>
+          </div>
         </div>
       </div>
     </div>
 
-    <!-- Banner phản hồi nhanh khi trả lời đúng -->
+    <!-- ==================== MÀN HÌNH NHẮC NGHỈ MẮT NHẸ NHÀNG ==================== -->
+    <div id="modal-eye-rest" class="modal-backdrop hidden">
+      <div class="modal-card modal-rest-card">
+        <div class="rest-mascot-wrap">
+          <img src="assets/images/mascot.jpg" alt="Cú Mèo" class="rest-mascot">
+        </div>
+        <h2>🌙 Đến giờ nghỉ mắt rồi bé Sâu ơi!</h2>
+        <p>Trọng Đức đã học rất chăm chỉ! Con hãy đứng dậy uống ngụm nước và nhìn ra xa một chút cho đôi mắt thật khỏe nhé!</p>
+        <div class="celebrate-actions">
+          <button id="btn-rest-parent-unlock" type="button" class="big-cta cta-blue">🔒 Bố mẹ cho học thêm +10 phút</button>
+          <button id="btn-rest-home" type="button" class="big-cta cta-white">🏠 Về trang chủ</button>
+        </div>
+      </div>
+    </div>
+
     <div id="toast-praise" class="toast-praise hidden"></div>
   </div>
 
   <script src="js/themes.js"></script>
   <script src="js/audio.js"></script>
+  <script src="js/tracing.js"></script>
   <script src="js/mathEngine.js"></script>
   <script src="js/app.js"></script>
 </body>
