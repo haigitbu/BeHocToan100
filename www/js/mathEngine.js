@@ -436,7 +436,8 @@
           kind: 'number_bond', levelId: levelId, sum: sum, partA: partA, answer: partB,
           choices: generateChoices(partB, sum, 1), key: 'bond:' + sum + ':' + partA,
           summaryText: 'Tách gộp: ' + sum + ' gồm ' + partA + ' và ?',
-          audioKey: 'q_bond', spokenText: 'Ngôi nhà số còn thiếu mấy nữa để gộp thành số trên mái nhà nhỉ?',
+          audioKeys: ['num_' + sum, 'q_gom', 'num_' + partA, 'op_va', 'q_may_nhi'],
+          spokenText: sum + ' gồm ' + partA + ' và mấy nhỉ?',
           hintAudioKey: 'sys_hint_bond',
           hint: { steps: ['Mái nhà có tất cả ' + sum + ', phòng bên trái có ' + partA + '.', 'Đếm thêm từ ' + partA + ' đến ' + sum + ' (hoặc lấy ' + sum + ' − ' + partA + ') nhé!'] }
         };
@@ -450,7 +451,8 @@
           kind: 'missing_num', levelId: levelId, eqLeft: String(aM), eqOp: '+', eqRight: '?', eqRes: String(total),
           answer: ansM, choices: generateChoices(ansM, 16, 1), key: 'miss:' + aM + '+?=' + total,
           summaryText: aM + ' + ? = ' + total,
-          audioKey: 'q_missing_num', spokenText: 'Số nào còn thiếu trong ô dấu hỏi để phép tính đúng nhỉ?',
+          audioKeys: ['num_' + aM, 'op_cong', 'q_may', 'op_bang', 'num_' + total],
+          spokenText: aM + ' cộng mấy bằng ' + total + '?',
           hintAudioKey: 'sys_hint_missing',
           hint: { steps: [aM + ' cộng thêm mấy để được ' + total + '?', 'Lấy ' + total + ' − ' + aM + ' sẽ ra ngay đáp án!'] }
         };
@@ -462,7 +464,8 @@
         kind: 'missing_num', levelId: levelId, eqLeft: '?', eqOp: '−', eqRight: String(subS), eqRes: String(resS),
         answer: ansS, choices: generateChoices(ansS, 20, 2), key: 'miss:?-' + subS + '=' + resS,
         summaryText: '? − ' + subS + ' = ' + resS,
-        audioKey: 'q_missing_num', spokenText: 'Số nào còn thiếu trong ô dấu hỏi để phép tính đúng nhỉ?',
+        audioKeys: ['q_so_nao', 'op_tru', 'num_' + subS, 'op_bang', 'num_' + resS],
+        spokenText: 'Số nào trừ ' + subS + ' bằng ' + resS + '?',
         hintAudioKey: 'sys_hint_missing',
         hint: { steps: ['Số nào bớt đi ' + subS + ' thì còn ' + resS + '?', 'Gộp lại: ' + resS + ' + ' + subS + ' sẽ ra số ban đầu!'] }
       };
@@ -484,7 +487,7 @@
         promptText: 'Số gồm ' + tens + ' chục và ' + ones + ' đơn vị là số nào?',
         answer: n, choices: generateChoices(n, 99, 10), key: 'pvc:' + n,
         summaryText: tens + ' chục và ' + ones + ' đơn vị',
-        audioKeys: ['num_' + tens, 'op_chuc', 'op_va', 'num_' + ones, 'op_don_vi'],
+        audioKeys: ['q_pv_consist', 'num_' + tens, 'op_chuc', 'op_va', 'num_' + ones, 'op_don_vi', 'q_la_so_nao'],
         spokenText: 'Số gồm ' + tens + ' chục và ' + ones + ' đơn vị là số nào?',
         hintAudioKey: 'sys_hint_pv',
         hint: { steps: [tens + ' chục viết trước, ' + ones + ' đơn vị viết sau!'] }
@@ -495,7 +498,8 @@
       kind: 'pv_compose', levelId: levelId, subType: 'expand', tens: tens, ones: ones,
       promptText: n + '  =  ' + (tens * 10) + '  +  ?',
       answer: ones, choices: generateChoices(ones, 15, 0), key: 'pve:' + n, summaryText: n + ' = ' + (tens * 10) + ' + ?',
-      audioKey: 'q_pv_compose', spokenText: 'Đọc kỹ hàng chục và hàng đơn vị rồi chọn số đúng nhé!',
+      audioKeys: ['num_' + n, 'op_bang', 'num_' + (tens * 10), 'op_cong', 'q_may_nhi'],
+      spokenText: n + ' bằng ' + (tens * 10) + ' cộng mấy nhỉ?',
       hintAudioKey: 'sys_hint_pv',
       hint: { steps: ['Chữ số hàng đơn vị đứng sau trong số ' + n + ' chính là đáp án!'] }
     };
@@ -577,14 +581,19 @@
         var askTomorrow = Math.random() < 0.5;
         var ansIdx = askTomorrow ? (todayIdx + 1) % 7 : (todayIdx + 6) % 7;
         var ansDay = DAYS[ansIdx];
+        var dayBadges = ['2️⃣ ', '3️⃣ ', '4️⃣ ', '5️⃣ ', '6️⃣ ', '7️⃣ ', '☀️ '];
         var distDays = shuffle(DAYS.filter(function (d) { return d !== ansDay; })).slice(0, 3);
-        var optsD = shuffle([ansDay].concat(distDays)).map(function (d) { return { value: d, label: d }; });
+        var optsD = shuffle([ansDay].concat(distDays)).map(function (d) {
+          var di = DAYS.indexOf(d);
+          return { value: d, label: (dayBadges[di] || '') + d };
+        });
         var qText = 'Hôm nay là ' + DAYS[todayIdx] + '. Vậy ' + (askTomorrow ? 'NGÀY MAI' : 'HÔM QUA') + ' là thứ mấy?';
         return {
           kind: 'days_week', levelId: levelId, todayIdx: todayIdx, askTomorrow: askTomorrow,
           promptText: qText, answer: ansDay, choices: optsD,
           key: 'days:' + todayIdx + ':' + (askTomorrow ? 'next' : 'prev'), summaryText: qText,
-          audioKey: 'q_days', spokenText: qText,
+          audioKeys: ['q_hom_nay_la', 'day_' + todayIdx, askTomorrow ? 'q_ngay_mai_la' : 'q_hom_qua_la'],
+          spokenText: qText,
           hintAudioKey: 'sys_hint_days',
           hint: { steps: ['Thứ tự tuần: Thứ Hai → Thứ Ba → Thứ Tư → Thứ Năm → Thứ Sáu → Thứ Bảy → Chủ Nhật.', askTomorrow ? ('Ngày mai là ngày đứng ngay SAU ' + DAYS[todayIdx] + '.') : ('Hôm qua là ngày đứng ngay TRƯỚC ' + DAYS[todayIdx] + '.')] }
         };
@@ -638,7 +647,8 @@
       kind: 'shape_count', levelId: levelId, targetShape: target, boardItems: shuffle(items),
       answer: count, choices: generateChoices(count, 10, 1),
       key: 'shapecnt:' + target.id + ':' + count, summaryText: 'Đếm số ' + target.name,
-      audioKey: 'q_shape_count', spokenText: 'Con hãy đếm thật kỹ xem có tất cả bao nhiêu ' + target.name.toLowerCase() + ' nhé!',
+      audioKeys: ['q_shape_count_prefix', 'shape_' + target.id, 'q_nhe'],
+      spokenText: 'Con hãy đếm xem có tất cả bao nhiêu ' + target.name.toLowerCase() + ' nhé!',
       hintAudioKey: 'sys_hint_shape',
       hint: { steps: ['Chỉ chạm và đếm đúng các ' + target.name + ' thôi nhé!'] }
     };

@@ -1314,48 +1314,52 @@ html, body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  justify-content: center;
+  gap: 18px;
   width: 100%;
+  height: 100%;
 }
 
 .shape-count-banner {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   background: #FFF9DB;
   border: 3px solid #FFD32A;
-  padding: 6px 16px;
+  padding: 8px 22px;
   border-radius: 999px;
-  font-size: 18px;
+  font-size: 22px;
   font-weight: 900;
   color: #78350F;
 }
 
-.shape-count-banner .shape-svg { width: 34px; height: 34px; }
+.shape-count-banner .shape-svg { width: 44px; height: 44px; }
 
 .shape-count-grid {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 12px;
-  max-width: 680px;
+  gap: 16px;
+  max-width: 860px;
 }
 
 .shape-token {
   position: relative;
-  width: 74px;
-  height: 74px;
-  border-radius: 18px;
+  width: 112px;
+  height: 112px;
+  border-radius: 24px;
   background: #FFFFFF;
-  border: 3px solid #E2E8F0;
+  border: 3.5px solid #E2E8F0;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.09);
+  transition: transform 0.14s ease;
 }
 
-.shape-token .shape-svg { width: 58px; height: 58px; }
-.shape-token.counted { border-color: #2ECC71; background: #EAFAF1; transform: scale(1.08); }
+.shape-token .shape-svg { width: 84px; height: 84px; }
+.shape-token.counted { border-color: #2ECC71; background: #EAFAF1; transform: scale(1.07); }
 
 .clock-stage {
   display: flex;
