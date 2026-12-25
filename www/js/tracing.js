@@ -183,15 +183,27 @@
         ctx.stroke();
         ctx.restore();
 
-        // Mũi tên chỉ hướng + chấm tròn nhấp nháy ở đầu nét đang hoạt động
+        // Mũi tên chỉ hướng + chấm tròn nhấp nháy ở đầu nét + ngôi sao đích ở cuối nét
         if (isCur && st.length >= 4) {
           var startPx = toPx(st[0], m);
+          var endPx = toPx(st[st.length - 1], m);
           var dirIdx = Math.min(3, st.length - 1);
           drawArrow(toPx(st[dirIdx - 1], m), toPx(st[dirIdx], m), '#2563EB');
 
           var midIdx = Math.floor(st.length * 0.55);
           if (midIdx > dirIdx + 2 && midIdx < st.length) {
             drawArrow(toPx(st[midIdx - 1], m), toPx(st[midIdx], m), '#60A5FA');
+          }
+
+          // Ngôi sao đích ở điểm kết thúc nét để bé biết tô đến hết nét
+          var distSE = Math.hypot(endPx[0] - startPx[0], endPx[1] - startPx[1]);
+          if (distSE > 28) {
+            ctx.save();
+            ctx.font = 'bold 22px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('⭐', endPx[0], endPx[1]);
+            ctx.restore();
           }
 
           var pulseR = 13 + Math.sin(pulseTick * 0.12) * 3.5;
@@ -250,16 +262,18 @@
       }
     }
 
-    function checkHit(nx, ny) {
+    function checkHit(nx, ny, isLift) {
       if (finished) return;
       var st = strokes[activeStrokeIdx];
       var flags = hitFlags[activeStrokeIdx];
-      var tol = 0.135; // Khoảng dung sai rộng thân thiện với ngón tay bé 5 tuổi
-      for (var i = 0; i < st.length; i++) {
-        var dx = nx - st[i][0];
-        var dy = ny - st[i][1];
-        if (dx * dx + dy * dy <= tol * tol) {
-          flags[i] = true;
+      var tol = 0.105; // Vừa tay bé nhưng không nhảy cóc qua đuôi nét
+      if (nx !== null && ny !== null) {
+        for (var i = 0; i < st.length; i++) {
+          var dx = nx - st[i][0];
+          var dy = ny - st[i][1];
+          if (dx * dx + dy * dy <= tol * tol) {
+            flags[i] = true;
+          }
         }
       }
 
@@ -267,20 +281,29 @@
       for (var j = 0; j < flags.length; j++) {
         if (flags[j]) hitCount++;
       }
+      var coverage = hitCount / flags.length;
+      var reachedStart = flags[0] || flags[1];
+      var reachedEnd = flags[flags.length - 1] || flags[flags.length - 2];
 
-      if (hitCount / flags.length >= 0.66) {
+      // Phải tô gần kín toàn bộ nét (>=88% khi đang vẽ, hoặc >=84% khi nhấc tay) VÀ đi tới tận điểm cuối nét mới khen!
+      var ready = reachedStart && reachedEnd && (isLift ? coverage >= 0.84 : coverage >= 0.90);
+
+      if (ready) {
         if (activeStrokeIdx + 1 < strokes.length) {
           activeStrokeIdx += 1;
           drawing = false;
           currentPath = null;
           if (global.MathAudio) global.MathAudio.playPop(activeStrokeIdx * 3);
         } else {
-          finished = true;
-          drawing = false;
-          currentPath = null;
-          stopDemo();
-          render();
-          if (onCompleted) onCompleted(digit);
+          // Với nét cuối cùng: đợi bé nhấc ngón tay (hoặc đã phủ >=94% toàn bộ nét) để không cắt ngang khi bé đang tô nốt đuôi
+          if (isLift || coverage >= 0.94) {
+            finished = true;
+            drawing = false;
+            currentPath = null;
+            stopDemo();
+            render();
+            if (onCompleted) onCompleted(digit);
+          }
         }
       }
     }
@@ -309,7 +332,7 @@
       var pt = getNormPoint(e);
       currentPath = [pt];
       userPaths.push(currentPath);
-      checkHit(pt[0], pt[1]);
+      checkHit(pt[0], pt[1], false);
       render();
     }
 
@@ -318,14 +341,21 @@
       if (!drawing || finished || !currentPath) return;
       var pt = getNormPoint(e);
       currentPath.push(pt);
-      checkHit(pt[0], pt[1]);
+      checkHit(pt[0], pt[1], false);
       render();
     }
 
     function onEnd(e) {
       if (e.cancelable) e.preventDefault();
-      drawing = false;
-      currentPath = null;
+      if (drawing && !finished) {
+        drawing = false;
+        currentPath = null;
+        checkHit(null, null, true);
+        render();
+      } else {
+        drawing = false;
+        currentPath = null;
+      }
     }
 
     function stopDemo() {

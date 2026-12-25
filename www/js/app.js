@@ -794,10 +794,17 @@
   // ---------- 5. HÌNH KHỐI, ĐỒNG HỒ (GIỜ ĐÚNG & GIỜ RƯỠI) & CÁC THỨ ----------
   function renderShapeProblem(p, who) {
     if (p.kind === 'shape_id') {
-      $('equation-display').innerHTML = '<div class="eq-prompt-title">🔷 Đố ' + who + ' biết đây là hình gì?</div>';
-      $('mascot-speech').textContent = who + ' quan sát thật kỹ hình dáng ở giữa nhé!';
-      $('visual-board').innerHTML = '<div class="shape-spotlight">' + p.shape.svg + '</div>';
-      renderChoiceButtons(p.choices, true);
+      $('equation-display').innerHTML = '<div class="eq-prompt-title">🔷 Chạm vào: <span style="color:#D97706;">' + p.shape.name + '</span>!</div>';
+      $('mascot-speech').textContent = who + ' nghe cô đọc rồi chạm vào đúng hình nhé! (Bấm 🔊 để nghe lại)';
+      var cards = '<div class="shape-pick-grid">';
+      for (var i = 0; i < p.choices.length; i++) {
+        var s = p.choices[i];
+        cards +=
+          '<button type="button" class="shape-pick-card" data-choice="' + s.id + '">' +
+          s.svg +
+          '</button>';
+      }
+      $('visual-board').innerHTML = cards + '</div>';
     } else {
       $('equation-display').innerHTML = '<div class="eq-prompt-title">🔎 Có bao nhiêu ' + p.targetShape.name + '?</div>';
       $('mascot-speech').textContent = who + ' chạm vào từng ' + p.targetShape.name.toLowerCase() + ' để đếm cho khỏi sót nhé!';

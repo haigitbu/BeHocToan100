@@ -617,13 +617,14 @@
     if (Math.random() < 0.65) {
       var targetShape = SHAPES[randInt(0, SHAPES.length - 1)];
       var distractors = shuffle(SHAPES.filter(function (s) { return s.id !== targetShape.id; })).slice(0, 3);
-      var opts = shuffle([targetShape].concat(distractors)).map(function (s) { return { value: s.id, label: s.name }; });
+      var opts = shuffle([targetShape].concat(distractors));
       return {
         kind: 'shape_id', levelId: levelId, shape: targetShape, answer: targetShape.id, choices: opts,
-        key: 'shape:' + targetShape.id, summaryText: 'Nhận biết ' + targetShape.name,
-        audioKey: 'q_shape_id', spokenText: 'Đố con biết đây là hình gì nào?',
+        key: 'shape:' + targetShape.id, summaryText: 'Tìm ' + targetShape.name,
+        audioKeys: ['q_shape_find', 'shape_' + targetShape.id],
+        spokenText: 'Con hãy chạm vào ' + targetShape.name + ' nhé!',
         hintAudioKey: 'sys_hint_shape',
-        hint: { steps: ['Quan sát số cạnh, góc nhọn hay đường cong tròn của hình nhé!'] }
+        hint: { steps: ['Bấm nút 🔊 Đọc đề để nghe lại tên hình cần tìm!', 'Quan sát số cạnh, góc nhọn hay đường cong tròn của 4 hình rồi chạm vào đúng ' + targetShape.name + ' nhé!'] }
       };
     }
     var basicShapes = SHAPES.slice(0, 6);
