@@ -17,6 +17,7 @@
     levelCompleted: {},
     unlockedStickers: [],
     mistakeNotebook: [], // [{ key, levelId, summaryText, wrongCount }]
+    seenLessons: [], // Lưu các bài hướng dẫn bé đã xem lần đầu
     dailyCompletedDate: '',
     themeId: 'random',
     activeZone: 'addsub',
@@ -57,6 +58,9 @@
     autoCountTimer: null,
     autoCountCancel: null,
     activeTracer: null,
+    activeLesson: null,
+    lessonDoneCb: null,
+    lessonUnlockTimer: null,
     pendingSticker: null,
     gateAnswer: 42,
     gatePurpose: 'stats', // 'stats' | 'eye_unlock'
@@ -80,6 +84,7 @@
       if (!merged.zoneSolved) merged.zoneSolved = cloneObj(defaultSave.zoneSolved);
       if (!Array.isArray(merged.unlockedStickers)) merged.unlockedStickers = [];
       if (!Array.isArray(merged.mistakeNotebook)) merged.mistakeNotebook = [];
+      if (!Array.isArray(merged.seenLessons)) merged.seenLessons = [];
       if (merged.nameMode === 'sau') merged.nameMode = 'home';
       if (merged.nameMode === 'duc') merged.nameMode = 'school';
       return merged;
@@ -347,12 +352,27 @@
 
     showScreen('game');
     updateGameHeaderMeta();
+
+    // Chỉ tự bật Hướng dẫn minh họa 15 giây LẦN ĐẦU TIÊN khi mở chế độ trong 6 Phân khu
+    // (KHÔNG tự bật trong Bài học hôm nay 'daily' và Sổ tay ôn sai 'review')
+    var introLesson = window.MathLessons ? window.MathLessons.getLessonForLevel(lv.id) : null;
+    if (introLesson && state.save.seenLessons.indexOf(introLesson.id) === -1) {
+      state.save.seenLessons.push(introLesson.id);
+      persistSave();
+      openLessonModal(introLesson, true, function () {
+        if (state.currentScreen === 'game') nextQuestion();
+      });
+      return;
+    }
+
     nextQuestion();
   }
 
   function showScreen(name) {
     stopAutoCount();
     destroyTracer();
+    clearLessonUnlockTimer();
+    closeModal('modal-lesson');
     MathAudio.stopSpeak();
     state.currentScreen = name;
     $('screen-home').classList.toggle('screen-active', name === 'home');
@@ -484,6 +504,9 @@
     var showCountTools = (p.kind === 'addsub' && !(state.levelId === 'add_2' && state.add2View === 'numline')) || p.kind === 'pv_read' || p.kind === 'compare_pic' || p.kind === 'shape_count' || p.kind === 'meas_units';
     $('count-tools').classList.toggle('hidden', !showCountTools);
     $('btn-auto-count').classList.toggle('hidden', p.kind === 'shape_count' || p.kind === 'compare_pic' || p.kind === 'meas_units');
+
+    var curLesson = window.MathLessons ? window.MathLessons.getLessonForProblemKind(p.kind) : null;
+    $('btn-open-lesson').classList.toggle('hidden', !curLesson);
 
     $('choices-grid').classList.add('hidden');
     $('compare-dock').classList.add('hidden');
@@ -1245,6 +1268,40 @@
     if (state.autoCountTimer) { clearTimeout(state.autoCountTimer); state.autoCountTimer = null; }
   }
 
+  function clearLessonUnlockTimer() {
+    if (state.lessonUnlockTimer) { clearTimeout(state.lessonUnlockTimer); state.lessonUnlockTimer = null; }
+  }
+
+  function openLessonModal(lesson, isFirstAuto, onDone) {
+    if (!lesson) { if (onDone) onDone(); return; }
+    clearLessonUnlockTimer();
+    MathAudio.stopSpeak();
+    state.activeLesson = lesson;
+    state.lessonDoneCb = onDone || null;
+
+    $('lesson-title').textContent = lesson.title;
+    $('lesson-stage').innerHTML = lesson.html;
+    $('lesson-caption').textContent = lesson.caption;
+
+    var startBtn = $('btn-lesson-start');
+    startBtn.classList.remove('is-waiting', 'is-ready');
+    if (isFirstAuto) {
+      // Mờ nhẹ 3,5 giây đầu để bé kịp nhìn tranh động minh họa trước khi bấm Chơi ngay
+      startBtn.classList.add('is-waiting');
+      startBtn.textContent = '👀 Bé xem tranh minh họa nhé...';
+      state.lessonUnlockTimer = setTimeout(function () {
+        startBtn.classList.remove('is-waiting');
+        startBtn.classList.add('is-ready');
+        startBtn.textContent = '🚀 Bé hiểu rồi! Chơi ngay';
+      }, 3500);
+    } else {
+      startBtn.textContent = '🚀 Bé hiểu rồi! Tiếp tục nào';
+    }
+
+    openModal('modal-lesson');
+    MathAudio.playClip(lesson.audioKey, lesson.caption);
+  }
+
   function openTipsModal() {
     MathAudio.unlock();
     MathAudio.playClick();
@@ -1291,6 +1348,8 @@
     var stepsHtml = '<div class="hint-steps">';
     for (var i = 0; i < h.steps.length; i++) stepsHtml += '<div class="hint-step-item">👉 ' + h.steps[i] + '</div>';
     $('hint-body').innerHTML = calcHtml + tipHtml + stepsHtml + '</div>';
+    var hLesson = window.MathLessons ? window.MathLessons.getLessonForProblemKind(p.kind) : null;
+    $('btn-hint-watch-lesson').classList.toggle('hidden', !hLesson);
     openModal('modal-hint');
     MathAudio.speakHint(p);
   }
@@ -1591,6 +1650,46 @@
       state.save.age5Mode = !state.save.age5Mode;
       if (state.save.age5Mode) state.clockMode = 'exact';
       persistSave(); openStatsModal(); renderLevelsGrid(); syncHomeUI();
+    });
+
+    $('btn-reset-lessons').addEventListener('click', function () {
+      MathAudio.playClick();
+      state.save.seenLessons = [];
+      persistSave();
+      showPraiseToast('🎬 Đã bật lại toàn bộ hướng dẫn đầu bài!');
+    });
+
+    // Mở & điều khiển Modal Hướng dẫn minh họa 15 giây
+    $('btn-open-lesson').addEventListener('click', function () {
+      if (!state.problem || !window.MathLessons) return;
+      MathAudio.playClick();
+      var les = window.MathLessons.getLessonForProblemKind(state.problem.kind);
+      if (les) openLessonModal(les, false, null);
+    });
+
+    $('btn-hint-watch-lesson').addEventListener('click', function () {
+      if (!state.problem || !window.MathLessons) return;
+      MathAudio.playClick();
+      closeModal('modal-hint');
+      var les = window.MathLessons.getLessonForProblemKind(state.problem.kind);
+      if (les) openLessonModal(les, false, null);
+    });
+
+    $('btn-lesson-replay').addEventListener('click', function () {
+      if (!state.activeLesson) return;
+      MathAudio.unlock();
+      MathAudio.playClip(state.activeLesson.audioKey, state.activeLesson.caption);
+    });
+
+    $('btn-lesson-start').addEventListener('click', function () {
+      if ($('btn-lesson-start').classList.contains('is-waiting')) return;
+      MathAudio.playClick();
+      MathAudio.stopSpeak();
+      clearLessonUnlockTimer();
+      closeModal('modal-lesson');
+      var cb = state.lessonDoneCb;
+      state.lessonDoneCb = null;
+      if (cb) cb();
     });
 
     $('btn-rest-parent-unlock').addEventListener('click', function () { openParentGate('eye_unlock'); });

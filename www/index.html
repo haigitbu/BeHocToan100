@@ -148,7 +148,10 @@
         <div class="equation-bar">
           <div class="mascot-helper">
             <img src="assets/images/mascot.jpg" alt="Cú Mèo" class="mascot-mini">
-            <div id="mascot-speech" class="speech-bubble">Chạm vào từng hình để cùng đếm nhé!</div>
+            <div class="mascot-bubble-col">
+              <div id="mascot-speech" class="speech-bubble">Chạm vào từng hình để cùng đếm nhé!</div>
+              <button id="btn-open-lesson" class="lesson-mini-pill hidden" type="button">🎬 Xem hướng dẫn</button>
+            </div>
           </div>
 
           <div class="equation-display" id="equation-display"></div>
@@ -222,7 +225,23 @@
         </div>
         <div id="hint-body" class="hint-body"></div>
         <div class="modal-footer">
+          <button id="btn-hint-watch-lesson" type="button" class="big-cta cta-gold hidden">🎬 Xem tranh hướng dẫn</button>
           <button type="button" class="big-cta cta-blue" data-close="modal-hint">Con hiểu rồi! Làm tiếp nào</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL HƯỚNG DẪN MINH HỌA 15 GIÂY ==================== -->
+    <div id="modal-lesson" class="modal-backdrop hidden">
+      <div class="modal-card modal-lesson-card">
+        <div class="modal-header">
+          <h2 id="lesson-title">🎬 Hướng dẫn nhanh</h2>
+          <button id="btn-lesson-replay" type="button" class="mini-cta cta-blue">🔊 Nghe lại</button>
+        </div>
+        <div id="lesson-stage" class="lesson-stage"></div>
+        <p id="lesson-caption" class="lesson-caption"></p>
+        <div class="modal-footer">
+          <button id="btn-lesson-start" type="button" class="big-cta cta-green lesson-start-btn">🚀 Bé hiểu rồi! Chơi ngay</button>
         </div>
       </div>
     </div>
@@ -363,6 +382,14 @@
               </div>
               <button id="btn-toggle-age5" type="button" class="toggle-switch-btn">Đang tắt (Mở hết)</button>
             </div>
+
+            <div class="parent-setting-row" style="padding-top:8px;border-top:2px dashed #E2E8F0;">
+              <div>
+                <div class="parent-setting-label">🎬 Bài hướng dẫn minh họa đầu bài</div>
+                <div class="setting-note">Mỗi dạng bài chỉ tự hiện hướng dẫn 1 lần đầu. Nếu bố mẹ vừa mở thử xong, bấm nút bên phải để bật lại cho bé xem từ đầu (không mất sao hay hình dán).</div>
+              </div>
+              <button id="btn-reset-lessons" type="button" class="mini-cta cta-gold" style="padding:10px 14px;font-size:14px;">🔄 Bật lại hướng dẫn</button>
+            </div>
           </div>
 
           <div class="modal-footer split-footer" style="margin-top:10px;">
@@ -394,6 +421,7 @@
   <script src="js/themes.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/tips.js"></script>
+  <script src="js/lessons.js"></script>
   <script src="js/tracing.js"></script>
   <script src="js/mathEngine.js"></script>
   <script src="js/app.js"></script>
